@@ -8,7 +8,18 @@ SolidWorks 零件在手机本地转成 STEP 并显示的鸿蒙原生应用。转
 - **转换内核**：`entry/src/main/cpp` 编出 `libcadconvert.so`（NAPI），源码直接引用仓库 `../cad-viewer/native/step_writer.cpp`，链接 `../openswx` 的三个静态库与内置 pugixml。
   - `convertToStep(in, out)`：精确曲面 STEP（AP214），曲面为平面/圆柱/圆锥/球/圆环/NURBS 与重建过渡面，边为折线。
   - `convertToMesh(in, out)`：紧凑三角网格（magic `CVM1`，uint32 三角数，随后 float32 xyz，单位毫米），用于秒级显示。
-- **MCP 服务端**：`entry/src/main/ets/mcp/McpServer.ets`，TCP + 极简 HTTP + JSON-RPC，端口 18080，工具 `viewer_status` / `viewer_open` / `viewer_set_view` / `viewer_screenshot` / `viewer_selftest`。
+- **MCP 服务端**：`entry/src/main/ets/mcp/McpServer.ets`，TCP + 极简 HTTP + JSON-RPC，端口 18080。工具：
+  - `viewer_status` 当前文件与网格数
+  - `viewer_open` 打开沙箱内文件并渲染
+  - `viewer_set_view` 前/顶/右/等轴
+  - `viewer_reset_view` 复位全景
+  - `viewer_wireframe` 线框切换
+  - `viewer_section` 剖切开关（可传 `offset` 平移切面）
+  - `viewer_measure` 两点距离，返回毫米
+  - `viewer_screenshot` 视口截图（base64 JPEG）
+  - `viewer_selftest` 用内置示例连杆样例跑端到端自检
+
+实测（Mac 基准，示例连杆 3282 个面）：STEP 导出约 2 秒产出 27 MB；显示网格生成 0.84 秒、135,317 个三角面；STEP 路径首次解析需 191 秒，网格路径加载为亚秒级。
 
 ## 构建
 
