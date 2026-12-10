@@ -1,0 +1,12 @@
+.hvigor/
+.idea/
+**/build/
+**/oh_modules/
+**/.cxx/
+third_party/pugixml/pugixml.zip
+third_party/pugixml/pugixml-1.14/docs/
+third_party/pugixml/pugixml-1.14/tests/
+third_party/pugixml/pugixml-1.14/scripts/
+third_party/pugixml/pugixml-1.14/*.md
+*.hap
+.DS_Store

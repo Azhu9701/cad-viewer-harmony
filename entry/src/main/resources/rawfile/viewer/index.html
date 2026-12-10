@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>看图</title>
+<style>
+  :root {
+    --bg: #14171c;
+    --panel: #1d2127;
+    --line: #2b3138;
+    --text: #e9edf2;
+    --muted: #98a2ae;
+    --accent: #2a9d8f;
+    --safe-top: 0px;
+    --safe-bottom: 0px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "HarmonyOS Sans", "Noto Sans SC", sans-serif;
+    display: flex; flex-direction: column; overflow: hidden; }
+  #appbar {
+    flex: 0 0 auto;
+    padding: calc(var(--safe-top) + 6px) 16px 6px 16px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  #mark { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); flex: 0 0 auto; }
+  #apptitle { font-size: 16px; font-weight: 600; letter-spacing: .3px; }
+  #appver { font-size: 12px; color: var(--muted); margin-left: auto; }
+  #toolbar {
+    flex: 0 0 auto;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    padding: 4px 16px 10px 16px;
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 44px; padding: 0 14px;
+    border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text);
+    font-size: 15px;
+  }
+  .chip strong { font-weight: 600; }
+  .chip.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #stage { flex: 1 1 auto; position: relative; min-height: 0; display: flex; flex-direction: column; }
+  #hint {
+    position: absolute; left: 0; right: 0; top: 8px;
+    text-align: center; font-size: 13px; color: var(--muted);
+    padding: 0 24px; pointer-events: none; white-space: pre-wrap;
+  }
+  #overlay {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center; flex-direction: column; gap: 14px;
+    background: rgba(20, 23, 28, .82); backdrop-filter: blur(2px);
+  }
+  #overlay.on { display: flex; }
+  .spinner {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 3px solid var(--line); border-top-color: var(--accent);
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #overlayText { font-size: 14px; color: var(--text); padding: 0 32px; text-align: center; }
+  #sheet {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    max-height: 68%; display: none; flex-direction: column;
+    background: var(--panel);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -10px 30px rgba(0,0,0,.45);
+    padding: 10px 12px calc(var(--safe-bottom) + 12px) 12px;
+  }
+  #sheet.on { display: flex; }
+  #sheetHead { display: flex; align-items: center; gap: 10px; padding: 2px 4px 8px 4px; }
+  #sheetTitle { font-size: 14px; color: var(--muted); flex: 1 1 auto; }
+  #sheetClose { min-height: 36px; padding: 0 12px; border-radius: 10px; background: var(--line); color: var(--text); border: 0; }
+  #sheetList { overflow-y: auto; min-height: 0; }
+  .fileRow {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    min-height: 52px; padding: 0 12px; margin-bottom: 6px;
+    border-radius: 12px; border: 1px solid var(--line); background: #232830; color: var(--text);
+    font-size: 15px; text-align: left;
+  }
+  .fileRow span.ext { color: var(--muted); font-size: 12px; margin-left: auto; }
+  #view { flex: 1 1 auto; min-height: 0; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+</style>
+</head>
+<body>
+  <div id="appbar">
+    <div id="mark"></div>
+    <div id="apptitle">看图</div>
+    <div id="appver"></div>
+  </div>
+  <div id="toolbar">
+    <button class="chip primary" type="button" id="open"><strong>打开文件</strong></button>
+    <button class="chip" type="button" id="pick">STEP</button>
+    <button class="chip primary" type="button" id="solid"><strong>SolidWorks</strong></button>
+    <button class="chip" type="button" id="browse">浏览文件</button>
+    <button class="chip" type="button" id="scan">扫描下载</button>
+    <button class="chip" type="button" id="arm">示例连杆</button>
+    <button class="chip" type="button" id="diag">诊断</button>
+  </div>
+  <div id="stage">
+    <div id="view"></div>
+    <div id="hint">选一个文件开始；文件不会离开手机。</div>
+    <div id="overlay">
+      <div class="spinner"></div>
+      <div id="overlayText">正在准备</div>
+    </div>
+    <div id="sheet">
+      <div id="sheetHead">
+        <div id="sheetTitle">文件</div>
+        <button id="sheetClose" type="button">关闭</button>
+      </div>
+      <div id="sheetList"></div>
+    </div>
+  </div>
+  <script src="occt-wasm.js"></script>
+  <script src="samples.js"></script>
+  <script src="occt-import-js.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>
