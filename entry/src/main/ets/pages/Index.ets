@@ -115,6 +115,30 @@ struct Index {
       this.runJs(`setView(${JSON.stringify(view)})`);
       return `view ${view}`;
     }
+    if (name === 'viewer_wireframe') {
+      await this.evalJs('toggleWireframe()');
+      return 'wireframe toggled';
+    }
+    if (name === 'viewer_section') {
+      const offset = args.get('offset');
+      if (offset !== undefined) {
+        await this.evalJs(`setSectionOffset(${Number(offset)})`);
+        return `section offset ${offset}`;
+      }
+      await this.evalJs('toggleSection()');
+      return 'section toggled';
+    }
+    if (name === 'viewer_reset_view') {
+      await this.evalJs('resetView()');
+      return 'view reset';
+    }
+    if (name === 'viewer_measure') {
+      const values = ['x1', 'y1', 'z1', 'x2', 'y2', 'z2'].map((key) => Number(args.get(key) ?? '0'));
+      const distance = await this.evalJs(
+        `measureCoordinates(${values[0]},${values[1]},${values[2]},${values[3]},${values[4]},${values[5]})`
+      );
+      return `distance ${distance} mm`;
+    }
     if (name === 'viewer_screenshot') {
       const snapshot = await componentSnapshot.get('web');
       const packer = image.createImagePacker();
@@ -227,6 +251,23 @@ struct Index {
     }
     const url = LOCAL_HOST + '/current.step';
     this.runJs(`openStep(${JSON.stringify(url)}, ${JSON.stringify(name)})`);
+  }
+
+  // Returns the script's value so MCP tools can answer with real numbers.
+  private evalJs(script: string): Promise<string> {
+    return new Promise<string>((resolve) => {
+      try {
+        this.controller.runJavaScript(script, (error, result) => {
+          if (error && error.code !== 0) {
+            resolve('');
+            return;
+          }
+          resolve(result === undefined || result === null ? '' : String(result));
+        });
+      } catch (inner) {
+        resolve('');
+      }
+    });
   }
 
   runJs(script: string): void {
