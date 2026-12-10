@@ -20520,6 +20520,17 @@ void main() {
     sheetEl.classList.add("on");
   };
   document.getElementById("diag").onclick = () => window.showDiagnostics();
+  document.getElementById("wire").onclick = () => window.toggleWireframe();
+  document.getElementById("section").onclick = () => window.toggleSection();
+  document.getElementById("reset").onclick = () => window.resetView();
+  (() => {
+    const meshParam = new URLSearchParams(location.search).get("mesh");
+    if (meshParam) {
+      window.setTimeout(() => {
+        openMesh(meshParam, "arm").catch((error) => showStatus(error.message || "\u8BFB\u53D6\u5931\u8D25"));
+      }, 50);
+    }
+  })();
   document.getElementById("open").onclick = () => {
     if (globalThis.Harmony && globalThis.Harmony.pickFile) {
       globalThis.Harmony.pickFile();
@@ -20890,6 +20901,42 @@ void main() {
     camera.lookAt(controls.target);
     controls.update();
     showStatus("\u89C6\u89D2 \xB7 " + view2);
+  };
+  var wireframeOn = false;
+  var sectionPlane = new Plane(new Vector3(-1, 0, 0), 0);
+  var sectionOn = false;
+  renderer.localClippingEnabled = true;
+  function applyDisplayMode() {
+    model.traverse((child) => {
+      if (!child.isMesh || !child.material) return;
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      for (const material of materials) {
+        material.wireframe = wireframeOn;
+        material.clippingPlanes = sectionOn ? [sectionPlane] : null;
+        material.needsUpdate = true;
+      }
+    });
+  }
+  window.toggleWireframe = () => {
+    wireframeOn = !wireframeOn;
+    applyDisplayMode();
+    showStatus(wireframeOn ? "\u7EBF\u6846\u6A21\u5F0F" : "\u7740\u8272\u6A21\u5F0F");
+  };
+  window.toggleSection = () => {
+    sectionOn = !sectionOn;
+    applyDisplayMode();
+    showStatus(sectionOn ? "\u5256\u5207\u5F00\u542F\uFF08X \u65B9\u5411\uFF09" : "\u5256\u5207\u5173\u95ED");
+  };
+  window.setSectionOffset = (value) => {
+    sectionPlane.constant = Number(value) || 0;
+    applyDisplayMode();
+  };
+  window.resetView = () => {
+    if (lastBox) {
+      userMoved = false;
+      fit(lastBox);
+      showStatus("\u89C6\u89D2\u5DF2\u590D\u4F4D");
+    }
   };
   window.setVersion = (version) => {
     document.title = "\u770B\u56FE " + version;
