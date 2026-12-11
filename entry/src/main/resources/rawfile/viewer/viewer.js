@@ -21006,9 +21006,9 @@ void main() {
     else geometry.computeVertexNormals();
     if (indices) geometry.setIndex(new BufferAttribute(indices, 1));
     model.add(new Mesh(geometry, new MeshStandardMaterial({
-      color: 9357507,
-      metalness: 0.05,
-      roughness: 0.55,
+      color: 13292014,
+      metalness: 0.1,
+      roughness: 0.5,
       side: DoubleSide
     })));
     const box = new Box3().setFromObject(model);
