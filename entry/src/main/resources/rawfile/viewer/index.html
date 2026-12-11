@@ -60,6 +60,17 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   #overlayText { font-size: 14px; color: var(--text); padding: 0 32px; text-align: center; }
+  #viewcube {
+    position: absolute; right: 12px; bottom: 12px;
+    display: grid; grid-template-columns: repeat(3, 44px); gap: 6px;
+    padding: 8px; border-radius: 12px;
+    background: rgba(29, 33, 39, .86);
+    border: 1px solid var(--line);
+  }
+  #viewcube button {
+    min-height: 36px; padding: 0; border-radius: 8px;
+    background: #2b3138; color: var(--text); border: 0; font-size: 13px;
+  }
   #sheet {
     position: absolute; left: 0; right: 0; bottom: 0;
     max-height: 68%; display: none; flex-direction: column;
@@ -98,17 +109,31 @@
     <button class="chip" type="button" id="scan">扫描下载</button>
     <button class="chip" type="button" id="arm">示例连杆</button>
     <button class="chip" type="button" id="wire">线框</button>
-    <button class="chip" type="button" id="section">剖切</button>
+    <button class="chip" type="button" id="section">剖切X</button>
+    <button class="chip" type="button" id="sectionY">剖切Y</button>
+    <button class="chip" type="button" id="sectionZ">剖切Z</button>
     <button class="chip" type="button" id="reset">复位</button>
     <button class="chip" type="button" id="measure">测距</button>
+    <button class="chip" type="button" id="ortho">正交</button>
+    <button class="chip" type="button" id="area">面积</button>
+    <button class="chip" type="button" id="angle">角度</button>
     <button class="chip" type="button" id="diag">诊断</button>
   </div>
   <div id="stage">
     <div id="view"></div>
+    <img id="poster" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#14171c;display:none;" />
     <div id="hint">选一个文件开始；文件不会离开手机。</div>
     <div id="overlay">
       <div class="spinner"></div>
       <div id="overlayText">正在准备</div>
+    </div>
+    <div id="viewcube">
+      <button type="button" data-view="top">顶</button>
+      <button type="button" data-view="front">前</button>
+      <button type="button" data-view="right">右</button>
+      <button type="button" data-view="left">左</button>
+      <button type="button" data-view="back">后</button>
+      <button type="button" data-view="iso">等轴</button>
     </div>
     <div id="sheet">
       <div id="sheetHead">

@@ -1,7 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { convertToStep, convertToMesh } from 'libcadconvert.so';
+import { convertToStep, convertToMesh, convertToPreview } from 'libcadconvert.so';
 import { McpServer } from '../mcp/McpServer';
 import { componentSnapshot } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
@@ -150,6 +150,23 @@ struct Index {
     return `unknown tool ${name}`;
   }
 
+  showPreviewPoster(inputPath: string): void {
+    try {
+      const previewPath = getContext(this).filesDir + '/preview.png';
+      const bytes: number = convertToPreview(inputPath, previewPath) as number;
+      if (bytes <= 0) return;
+      const file = fileIo.openSync(previewPath, fileIo.OpenMode.READ_ONLY);
+      const buffer = new ArrayBuffer(bytes);
+      fileIo.readSync(file.fd, buffer);
+      fileIo.closeSync(file);
+      const helper = new util.Base64Helper();
+      const encoded = helper.encodeToStringSync(new Uint8Array(buffer));
+      this.runJs(`showPoster('data:image/png;base64,${encoded}')`);
+    } catch (error) {
+      console.error('preview failed');
+    }
+  }
+
   currentFile(): string {
     return getContext(this).filesDir + '/current.step';
   }
@@ -190,6 +207,8 @@ struct Index {
       fileIo.closeSync(outputFile);
 
       if (lower.endsWith('.sldprt')) {
+        // Show the file's own SolidWorks preview while conversion runs.
+        this.showPreviewPoster(sandboxInput);
         const cachedStep = this.cachedStepFor(sandboxInput);
         if (fileIo.accessSync(cachedStep)) {
           fileIo.copyFileSync(cachedStep, this.currentFile());

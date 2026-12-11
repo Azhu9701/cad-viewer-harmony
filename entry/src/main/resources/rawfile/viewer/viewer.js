@@ -20644,6 +20644,16 @@ void main() {
   function hideOverlay() {
     overlayEl.classList.remove("on");
   }
+  window.showPoster = (dataUrl) => {
+    const poster = document.getElementById("poster");
+    if (!poster) return;
+    poster.src = dataUrl;
+    poster.style.display = "block";
+  };
+  function hidePoster() {
+    const poster = document.getElementById("poster");
+    if (poster) poster.style.display = "none";
+  }
   window.setInsets = (top, bottom) => {
     document.documentElement.style.setProperty("--safe-top", Math.max(0, top || 0) + "px");
     document.documentElement.style.setProperty("--safe-bottom", Math.max(0, bottom || 0) + "px");
@@ -20690,7 +20700,7 @@ void main() {
   function frame() {
     resize();
     controls.update();
-    renderer.render(scene, camera);
+    renderer.render(scene, currentCamera());
     requestAnimationFrame(frame);
   }
   frame();
@@ -20746,9 +20756,17 @@ void main() {
   };
   document.getElementById("diag").onclick = () => window.showDiagnostics();
   document.getElementById("wire").onclick = () => window.toggleWireframe();
-  document.getElementById("section").onclick = () => window.toggleSection();
+  document.getElementById("section").onclick = () => window.toggleSectionAxis("x");
+  document.getElementById("sectionY").onclick = () => window.toggleSectionAxis("y");
+  document.getElementById("sectionZ").onclick = () => window.toggleSectionAxis("z");
   document.getElementById("reset").onclick = () => window.resetView();
   document.getElementById("measure").onclick = () => window.toggleMeasure();
+  document.getElementById("ortho").onclick = () => window.toggleProjection();
+  document.getElementById("area").onclick = () => window.toggleAreaMeasure();
+  document.getElementById("angle").onclick = () => window.toggleAngleMeasure();
+  for (const button of document.querySelectorAll("#viewcube button")) {
+    button.onclick = () => window.setView(button.dataset.view);
+  }
   (() => {
     const params = new URLSearchParams(location.search);
     const meshParam = params.get("mesh");
@@ -20801,6 +20819,7 @@ void main() {
       showOverlay(text);
     } else {
       hideOverlay();
+      hidePoster();
     }
   }
   window.showStatus = showStatus;
@@ -20928,6 +20947,7 @@ void main() {
       });
     } catch (parseError) {
       hideOverlay();
+      hidePoster();
       throw new Error("\u89E3\u6790\u5931\u8D25\uFF0C\u53EF\u80FD\u662F\u5185\u5B58\u4E0D\u8DB3\uFF1A" + (parseError.message || ""));
     }
     const meshes = result && result.meshes ? result.meshes : [];
@@ -20949,6 +20969,7 @@ void main() {
     } catch (ignored) {
     }
     hideOverlay();
+    hidePoster();
     const stepBox = new Box3().setFromObject(model);
     const stepSize = stepBox.getSize(new Vector3());
     showStatus(name + " \xB7 \u89E3\u6790 " + parseSeconds + " \u79D2 \xB7 " + model.children.length + " \u4E2A\u7F51\u683C \xB7 \u5C3A\u5BF8 " + Math.round(stepSize.x) + "\xD7" + Math.round(stepSize.y) + "\xD7" + Math.round(stepSize.z));
@@ -20979,6 +21000,8 @@ void main() {
     resize();
     fit(box);
     hideOverlay();
+    hidePoster();
+    hidePoster();
     const size = box.getSize(new Vector3());
     showStatus(name + " \xB7 " + triangles + " \u4E2A\u4E09\u89D2\u9762 \xB7 " + Math.round(performance.now() - started) + " \u6BEB\u79D2 \xB7 \u5C3A\u5BF8 " + Math.round(size.x) + "\xD7" + Math.round(size.y) + "\xD7" + Math.round(size.z));
   }
@@ -21155,8 +21178,12 @@ void main() {
     showStatus("\u89C6\u89D2 \xB7 " + view2);
   };
   var wireframeOn = false;
-  var sectionPlane = new Plane(new Vector3(-1, 0, 0), 0);
-  var sectionOn = false;
+  var sectionPlanes = {
+    x: new Plane(new Vector3(-1, 0, 0), 0),
+    y: new Plane(new Vector3(0, -1, 0), 0),
+    z: new Plane(new Vector3(0, 0, -1), 0)
+  };
+  var sectionEnabled = { x: false, y: false, z: false };
   renderer.localClippingEnabled = true;
   function applyDisplayMode() {
     model.traverse((child) => {
@@ -21164,7 +21191,11 @@ void main() {
       const materials = Array.isArray(child.material) ? child.material : [child.material];
       for (const material of materials) {
         material.wireframe = wireframeOn;
-        material.clippingPlanes = sectionOn ? [sectionPlane] : null;
+        const planes = [];
+        for (const axis of ["x", "y", "z"]) {
+          if (sectionEnabled[axis]) planes.push(sectionPlanes[axis]);
+        }
+        material.clippingPlanes = planes.length > 0 ? planes : null;
         material.needsUpdate = true;
       }
     });
@@ -21175,13 +21206,25 @@ void main() {
     showStatus(wireframeOn ? "\u7EBF\u6846\u6A21\u5F0F" : "\u7740\u8272\u6A21\u5F0F");
   };
   window.toggleSection = () => {
-    sectionOn = !sectionOn;
+    sectionEnabled.x = !sectionEnabled.x;
     applyDisplayMode();
-    showStatus(sectionOn ? "\u5256\u5207\u5F00\u542F\uFF08X \u65B9\u5411\uFF09" : "\u5256\u5207\u5173\u95ED");
+    showStatus(sectionEnabled.x ? "\u5256\u5207\u5F00\u542F\uFF08X \u65B9\u5411\uFF09" : "\u5256\u5207\u5173\u95ED");
+  };
+  window.toggleSectionAxis = (axis) => {
+    const key2 = String(axis || "x").toLowerCase();
+    if (!(key2 in sectionEnabled)) return;
+    sectionEnabled[key2] = !sectionEnabled[key2];
+    applyDisplayMode();
+    showStatus("\u5256\u5207 " + key2.toUpperCase() + (sectionEnabled[key2] ? " \u5F00\u542F" : " \u5173\u95ED"));
+  };
+  window.setSectionAxisOffset = (axis, value) => {
+    const key2 = String(axis || "x").toLowerCase();
+    if (!(key2 in sectionPlanes)) return;
+    sectionPlanes[key2].constant = Number(value) || 0;
+    applyDisplayMode();
   };
   window.setSectionOffset = (value) => {
-    sectionPlane.constant = Number(value) || 0;
-    applyDisplayMode();
+    window.setSectionAxisOffset("x", value);
   };
   var measureMode = false;
   var measureFirst = null;
@@ -21234,6 +21277,92 @@ void main() {
     scene.add(measureLine);
     showStatus("\u8DDD\u79BB " + Math.round(distance * 100) / 100 + " \u6BEB\u7C73");
     measureFirst = null;
+  });
+  var orthographic = false;
+  var orthoCamera = null;
+  function currentCamera() {
+    return orthographic && orthoCamera ? orthoCamera : camera;
+  }
+  window.toggleProjection = () => {
+    orthographic = !orthographic;
+    if (orthographic) {
+      const halfHeight = 120;
+      const halfWidth = halfHeight * (renderer.domElement.clientWidth / Math.max(renderer.domElement.clientHeight, 1));
+      if (!orthoCamera) {
+        orthoCamera = new OrthographicCamera(-halfWidth, halfWidth, halfHeight, -halfHeight, -5e3, 5e3);
+      }
+      orthoCamera.position.copy(camera.position);
+      orthoCamera.quaternion.copy(camera.quaternion);
+      orthoCamera.up.copy(camera.up);
+      controls.object = orthoCamera;
+    } else {
+      controls.object = camera;
+      camera.position.copy(orthoCamera ? orthoCamera.position : camera.position);
+    }
+    controls.update();
+    showStatus(orthographic ? "\u6B63\u4EA4\u6295\u5F71" : "\u900F\u89C6\u6295\u5F71");
+  };
+  var areaMode = false;
+  var angleMode = false;
+  var anglePicks = [];
+  function geometryArea(geometry) {
+    const position = geometry.getAttribute("position");
+    const index = geometry.getIndex();
+    let total = 0;
+    const a = new Vector3(), b = new Vector3(), c = new Vector3();
+    const tri = index ? index.count / 3 : position.count / 3;
+    for (let t = 0; t < tri; t++) {
+      const i0 = index ? index.getX(t * 3) : t * 3;
+      const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+      const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+      a.fromBufferAttribute(position, i0);
+      b.fromBufferAttribute(position, i1);
+      c.fromBufferAttribute(position, i2);
+      total += b.clone().sub(a).cross(c.clone().sub(a)).length() * 0.5;
+    }
+    return total;
+  }
+  window.toggleAreaMeasure = () => {
+    areaMode = !areaMode;
+    angleMode = false;
+    showStatus(areaMode ? "\u9762\u79EF\uFF1A\u70B9\u4E00\u4E2A\u9762" : "\u9762\u79EF\u6D4B\u91CF\u5173\u95ED");
+  };
+  window.toggleAngleMeasure = () => {
+    angleMode = !angleMode;
+    areaMode = false;
+    anglePicks = [];
+    showStatus(angleMode ? "\u89D2\u5EA6\uFF1A\u4F9D\u6B21\u70B9\u4E09\u70B9" : "\u89D2\u5EA6\u6D4B\u91CF\u5173\u95ED");
+  };
+  renderer.domElement.addEventListener("pointerdown", (event) => {
+    if (areaMode) {
+      const hit = pickPoint(event);
+      if (!hit) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const pointer = new Vector2(
+        (event.clientX - rect.left) / rect.width * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(pointer, currentCamera());
+      const hits = raycaster.intersectObjects(model.children, false);
+      if (hits.length === 0) return;
+      const area = geometryArea(hits[0].object.geometry);
+      showStatus("\u9762\u79EF " + Math.round(area * 100) / 100 + " \u5E73\u65B9\u6BEB\u7C73");
+      return;
+    }
+    if (angleMode) {
+      const point = pickPoint(event);
+      if (!point) return;
+      anglePicks.push(point);
+      if (anglePicks.length < 3) {
+        showStatus("\u89D2\u5EA6\uFF1A\u5DF2\u9009 " + anglePicks.length + " \u70B9\uFF0C\u518D\u70B9 " + (3 - anglePicks.length) + " \u70B9");
+        return;
+      }
+      const v1 = anglePicks[0].clone().sub(anglePicks[1]);
+      const v2 = anglePicks[2].clone().sub(anglePicks[1]);
+      const deg = v1.angleTo(v2) * 180 / Math.PI;
+      showStatus("\u89D2\u5EA6 " + Math.round(deg * 10) / 10 + " \u5EA6");
+      anglePicks = [];
+    }
   });
   window.resetView = () => {
     if (lastBox) {
