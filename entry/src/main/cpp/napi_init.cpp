@@ -204,7 +204,9 @@ static napi_value LoadAssembly(napi_env env, napi_callback_info info) {
               ",\"bom\":" + (part.excluded_from_bom ? "false" : "true") +
               ",\"resolved\":" + (part.resolved ? "true" : "false") +
               ",\"first\":" + std::to_string(part.first_index) +
-              ",\"count\":" + std::to_string(part.index_count) + "}";
+              ",\"count\":" + std::to_string(part.index_count) +
+              ",\"vfirst\":" + std::to_string(part.first_vertex) +
+              ",\"vcount\":" + std::to_string(part.vertex_count) + "}";
   }
   report += "]}";
 

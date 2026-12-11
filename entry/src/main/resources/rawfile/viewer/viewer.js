@@ -20770,7 +20770,24 @@ void main() {
   (() => {
     const params = new URLSearchParams(location.search);
     const meshParam = params.get("mesh");
+    const partsParam = params.get("parts");
     const stepParam = params.get("step");
+    if (meshParam && partsParam) {
+      window.setTimeout(() => {
+        openMesh(meshParam, "assembly").then(() => {
+          fetch(partsParam).then((response) => response.text()).then((text) => {
+            window.setParts(text);
+            const explodeParam = params.get("explode");
+            if (explodeParam) window.setExplode(Number(explodeParam));
+            document.title = "PARTS OK";
+          }).catch(() => {
+            document.title = "PARTS ERROR";
+          });
+        }).catch(() => {
+          document.title = "MESH ERROR";
+        });
+      }, 50);
+    }
     if (stepParam) {
       window.setTimeout(() => {
         openStep(stepParam, "step").then(() => {
@@ -21009,6 +21026,7 @@ void main() {
     if (indices) geometry.setIndex(new BufferAttribute(indices, 1));
     activeGeometry = geometry;
     fullIndexArray = indices ? new Uint32Array(indices) : null;
+    originalPositions = null;
     partRanges = [];
     partVisibility = [];
     const panel = document.getElementById("parts");
@@ -21391,6 +21409,69 @@ void main() {
   var fullIndexArray = null;
   var activeGeometry = null;
   var partVisibility = [];
+  var originalPositions = null;
+  var modelCenter = { x: 0, y: 0, z: 0 };
+  window.setExplode = (t) => {
+    try {
+      const factor = (Number(t) || 0) * 0.8;
+      if (!activeGeometry || !originalPositions || partRanges.length === 0) return;
+      const pos = activeGeometry.getAttribute("position").array;
+      const vertexTotal = pos.length / 3;
+      for (let p = 0; p < partRanges.length; p++) {
+        const part = partRanges[p];
+        const start = Math.max(0, Math.min(part.vfirst, vertexTotal));
+        const end = Math.max(start, Math.min(part.vfirst + part.vcount, vertexTotal));
+        if (end - start <= 0) continue;
+        const count = end - start;
+        let cx = 0, cy = 0, cz = 0;
+        for (let v = start; v < end; v++) {
+          cx += originalPositions[v * 3];
+          cy += originalPositions[v * 3 + 1];
+          cz += originalPositions[v * 3 + 2];
+        }
+        cx /= count;
+        cy /= count;
+        cz /= count;
+        const dx = cx - modelCenter.x;
+        const dy = cy - modelCenter.y;
+        const dz = cz - modelCenter.z;
+        for (let v = start; v < end; v++) {
+          pos[v * 3] = originalPositions[v * 3] + dx * factor;
+          pos[v * 3 + 1] = originalPositions[v * 3 + 1] + dy * factor;
+          pos[v * 3 + 2] = originalPositions[v * 3 + 2] + dz * factor;
+        }
+      }
+      activeGeometry.getAttribute("position").needsUpdate = true;
+    } catch (error) {
+      console.error("setExplode failed", error);
+    }
+  };
+  function renderBom(target) {
+    const bom = [];
+    for (const part of partRanges) {
+      if (part.bom === false) continue;
+      const existing = bom.find((item) => item.name === part.name);
+      if (existing) existing.count += 1;
+      else bom.push({ name: part.name, count: 1 });
+    }
+    bom.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    target.innerHTML = "";
+    const title = document.createElement("div");
+    title.textContent = "BOM " + bom.length + " \u9879";
+    title.style.cssText = "opacity:.7;margin:6px 0 4px;";
+    target.appendChild(title);
+    for (const item of bom) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:6px;justify-content:space-between;";
+      const name = document.createElement("span");
+      name.textContent = item.name.length > 28 ? item.name.slice(0, 28) + "\u2026" : item.name;
+      const count = document.createElement("span");
+      count.textContent = "\xD7" + item.count;
+      row.appendChild(name);
+      row.appendChild(count);
+      target.appendChild(row);
+    }
+  }
   function ensurePartsPanel() {
     let panel = document.getElementById("parts");
     if (panel) return panel;
@@ -21417,6 +21498,8 @@ void main() {
         name: p.name || "",
         first: Number(p.first) || 0,
         count: Number(p.count) || 0,
+        vfirst: Number(p.vfirst) || 0,
+        vcount: Number(p.vcount) || 0,
         hidden: !!p.hidden,
         bom: p.bom !== false
       }));
@@ -21444,6 +21527,37 @@ void main() {
         panel.appendChild(row);
       });
       applyPartVisibility();
+      if (activeGeometry) {
+        const array = activeGeometry.getAttribute("position").array;
+        originalPositions = Float32Array.from(array);
+        modelCenter = { x: 0, y: 0, z: 0 };
+        for (let v = 0; v < array.length; v += 3) {
+          modelCenter.x += array[v];
+          modelCenter.y += array[v + 1];
+          modelCenter.z += array[v + 2];
+        }
+        const count = array.length / 3 || 1;
+        modelCenter.x /= count;
+        modelCenter.y /= count;
+        modelCenter.z /= count;
+      }
+      const sliderRow = document.createElement("div");
+      sliderRow.style.cssText = "display:flex;gap:6px;align-items:center;margin-top:6px;";
+      const label = document.createElement("span");
+      label.textContent = "\u7206\u70B8";
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "100";
+      slider.value = "0";
+      slider.style.flex = "1";
+      slider.oninput = () => window.setExplode(Number(slider.value) / 100);
+      sliderRow.appendChild(label);
+      sliderRow.appendChild(slider);
+      panel.appendChild(sliderRow);
+      const bomBox = document.createElement("div");
+      panel.appendChild(bomBox);
+      renderBom(bomBox);
     } catch (error) {
       console.error("setParts failed", error);
     }
