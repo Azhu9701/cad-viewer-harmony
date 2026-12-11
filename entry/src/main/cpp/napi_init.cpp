@@ -89,6 +89,22 @@ static napi_value ConvertToPreview(napi_env env, napi_callback_info info) {
 
 // Extracts the mesh SolidWorks itself displays (Contents/DisplayLists) and
 // writes it as CVM1 triangles. Returns the triangle count.
+struct VertexKey {
+  int32_t x, y, z, nx, ny, nz;
+  bool operator==(const VertexKey& other) const {
+    return x == other.x && y == other.y && z == other.z && nx == other.nx && ny == other.ny && nz == other.nz;
+  }
+};
+struct VertexKeyHash {
+  std::size_t operator()(const VertexKey& key) const {
+    std::size_t h = 1469598103934665603ull;
+    for (int32_t value : {key.x, key.y, key.z, key.nx, key.ny, key.nz}) {
+      h ^= static_cast<std::size_t>(static_cast<uint32_t>(value));
+      h *= 1099511628211ull;
+    }
+    return h;
+  }
+};
 // SolidWorks stores the part colour after the moVisualProperties_c marker in
 // ThirdPtyStore/VisualStates, as a COLORREF (0x00BBGGRR).
 static uint32_t VisualStatesColor(const openswx::ContainerInspection& inspected) {
@@ -137,7 +153,7 @@ static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
       std::vector<float> vertices;
       std::vector<float> normals;
       std::vector<uint32_t> indices;
-      std::map<std::string, uint32_t> lookup;
+      std::unordered_map<VertexKey, uint32_t, VertexKeyHash> lookup;
       for (const auto& face : faces.value()) {
         for (const auto& t : face.triangles) {
           for (int k = 0; k < 3; ++k) {
@@ -149,9 +165,15 @@ static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
               ny = static_cast<float>(n.y);
               nz = static_cast<float>(n.z);
             }
-            char key[128];
-            std::snprintf(key, sizeof key, "%.5f,%.5f,%.5f,%.3f,%.3f,%.3f",
-                          v.x * 1000.0, v.y * 1000.0, v.z * 1000.0, nx, ny, nz);
+            // Integer key instead of a formatted string: formatting 500k
+            // vertices dominated the import time.
+            VertexKey key;
+            key.x = static_cast<int32_t>(std::lround(v.x * 100000.0));
+            key.y = static_cast<int32_t>(std::lround(v.y * 100000.0));
+            key.z = static_cast<int32_t>(std::lround(v.z * 100000.0));
+            key.nx = static_cast<int32_t>(std::lround(nx * 1000.0f));
+            key.ny = static_cast<int32_t>(std::lround(ny * 1000.0f));
+            key.nz = static_cast<int32_t>(std::lround(nz * 1000.0f));
             auto found = lookup.find(key);
             if (found == lookup.end()) {
               const uint32_t index = static_cast<uint32_t>(vertices.size() / 3);
