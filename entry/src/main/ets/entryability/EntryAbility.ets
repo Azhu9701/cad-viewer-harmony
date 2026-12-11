@@ -8,5 +8,21 @@ export default class EntryAbility extends UIAbility {
         console.error('loadContent failed: ' + JSON.stringify(error));
       }
     });
+    // Dark chrome: the app is a dark 3D viewport, so the system bars follow it
+    // instead of leaving white bands above and below.
+    windowStage.getMainWindow((err, win) => {
+      if (err.code) {
+        return;
+      }
+      win.setWindowSystemBarProperties({
+        statusBarColor: '#14171C',
+        statusBarContentColor: '#E9EDF2',
+        navigationBarColor: '#14171C',
+        navigationBarContentColor: '#E9EDF2'
+      }).catch(() => {
+      });
+      win.setWindowLayoutFullScreen(true).catch(() => {
+      });
+    });
   }
 }

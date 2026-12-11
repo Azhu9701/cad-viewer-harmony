@@ -21529,10 +21529,17 @@ void main() {
       partVisibility = partRanges.map((p) => !p.hidden);
       const panel = ensurePartsPanel();
       panel.innerHTML = "";
-      const title = document.createElement("div");
-      title.textContent = "\u96F6\u4EF6 " + partRanges.length + " \u4E2A";
-      title.style.cssText = "opacity:.7;margin-bottom:4px;";
+      const body = document.createElement("div");
+      const title = document.createElement("button");
+      title.textContent = "\u96F6\u4EF6 " + partRanges.length + " \u4E2A \u25BE";
+      title.style.cssText = "opacity:.8;margin-bottom:4px;background:none;border:0;color:var(--text);font-size:13px;min-height:32px;width:100%;text-align:left;";
+      title.onclick = () => {
+        const hidden = body.style.display === "none";
+        body.style.display = hidden ? "" : "none";
+        title.textContent = "\u96F6\u4EF6 " + partRanges.length + " \u4E2A " + (hidden ? "\u25BE" : "\u25B8");
+      };
       panel.appendChild(title);
+      panel.appendChild(body);
       partRanges.forEach((part, index) => {
         const row = document.createElement("label");
         row.style.cssText = "display:flex;gap:6px;align-items:center;padding:2px 0;";
@@ -21547,7 +21554,7 @@ void main() {
         text.textContent = part.name + " \xB7 " + Math.round(part.count / 3) + " \u9762";
         row.appendChild(box);
         row.appendChild(text);
-        panel.appendChild(row);
+        body.appendChild(row);
       });
       applyPartVisibility();
       if (activeGeometry) {
