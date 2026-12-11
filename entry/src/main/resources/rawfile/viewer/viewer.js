@@ -21595,6 +21595,60 @@ void main() {
       console.error("setParts failed", error);
     }
   };
+  var longPressTimer = null;
+  var quickMenu = null;
+  function hideQuickMenu() {
+    if (quickMenu) {
+      quickMenu.remove();
+      quickMenu = null;
+    }
+  }
+  function showQuickMenu(x, y) {
+    hideQuickMenu();
+    const menu = document.createElement("div");
+    menu.style.cssText = "position:fixed;z-index:20;padding:6px;border-radius:12px;background:rgba(29,33,39,.95);border:1px solid var(--line);display:flex;flex-direction:column;gap:4px;box-shadow:0 8px 24px rgba(0,0,0,.45);left:" + Math.min(x, window.innerWidth - 140) + "px;top:" + Math.min(y, window.innerHeight - 220) + "px;";
+    const actions = [
+      ["\u7EBF\u6846", () => window.toggleWireframe()],
+      ["\u5256\u5207", () => window.toggleSectionAxis("x")],
+      ["\u6D4B\u8DDD", () => window.toggleMeasure()],
+      ["\u590D\u4F4D", () => window.resetView()]
+    ];
+    for (const [label, run] of actions) {
+      const item = document.createElement("button");
+      item.textContent = label;
+      item.style.cssText = "min-height:44px;min-width:112px;border:0;border-radius:8px;background:var(--panel);color:var(--text);font-size:15px;";
+      item.onclick = () => {
+        hideQuickMenu();
+        run();
+      };
+      menu.appendChild(item);
+    }
+    document.body.appendChild(menu);
+    quickMenu = menu;
+  }
+  var longPressOrigin = { x: 0, y: 0 };
+  renderer.domElement.addEventListener("pointerdown", (event) => {
+    hideQuickMenu();
+    longPressOrigin = { x: event.clientX, y: event.clientY };
+    longPressTimer = window.setTimeout(() => {
+      longPressTimer = null;
+      showQuickMenu(longPressOrigin.x, longPressOrigin.y);
+    }, 600);
+  });
+  renderer.domElement.addEventListener("pointermove", (event) => {
+    if (!longPressTimer) return;
+    const moved = Math.hypot(event.clientX - longPressOrigin.x, event.clientY - longPressOrigin.y);
+    if (moved > 12) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+  });
+  renderer.domElement.addEventListener("pointerup", () => {
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+  });
   var lastTapAt = 0;
   renderer.domElement.addEventListener("touchend", () => {
     const now = Date.now();
