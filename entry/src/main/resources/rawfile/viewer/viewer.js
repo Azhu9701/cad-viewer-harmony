@@ -20983,16 +20983,28 @@ void main() {
     const view2 = new DataView(buffer);
     if (buffer.byteLength < 8) throw new Error("\u7F51\u683C\u6587\u4EF6\u4E0D\u5B8C\u6574\u3002");
     const magic = String.fromCharCode(view2.getUint8(0), view2.getUint8(1), view2.getUint8(2), view2.getUint8(3));
-    if (magic !== "CVM1" && magic !== "CVM2") throw new Error("\u7F51\u683C\u683C\u5F0F\u4E0D\u5BF9\u3002");
+    if (magic !== "CVM1" && magic !== "CVM2" && magic !== "CVM3") throw new Error("\u7F51\u683C\u683C\u5F0F\u4E0D\u5BF9\u3002");
     const triangles = view2.getUint32(4, true);
-    const positions = new Float32Array(buffer, 8, triangles * 9);
-    const hasNormals = magic === "CVM2" && buffer.byteLength >= 8 + triangles * 72;
-    const normals = hasNormals ? new Float32Array(buffer, 8 + triangles * 36, triangles * 9) : null;
+    let positions, normals = null, indices = null;
+    if (magic === "CVM3") {
+      const vertexCount = view2.getUint32(8, true);
+      const posStart = 12;
+      positions = new Float32Array(buffer, posStart, vertexCount * 3);
+      const normalStart = posStart + vertexCount * 12;
+      normals = new Float32Array(buffer, normalStart, vertexCount * 3);
+      const indexStart = normalStart + vertexCount * 12;
+      indices = new Uint32Array(buffer, indexStart, triangles * 3);
+    } else {
+      positions = new Float32Array(buffer, 8, triangles * 9);
+      const hasNormals = magic === "CVM2" && buffer.byteLength >= 8 + triangles * 72;
+      normals = hasNormals ? new Float32Array(buffer, 8 + triangles * 36, triangles * 9) : null;
+    }
     clearModel();
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(positions, 3));
     if (normals) geometry.setAttribute("normal", new BufferAttribute(normals, 3));
     else geometry.computeVertexNormals();
+    if (indices) geometry.setIndex(new BufferAttribute(indices, 1));
     model.add(new Mesh(geometry, new MeshStandardMaterial({
       color: 9357507,
       metalness: 0.05,

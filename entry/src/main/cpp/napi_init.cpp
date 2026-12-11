@@ -1,4 +1,6 @@
 #include <napi/native_api.h>
+#include <cstdio>
+#include <map>
 #include <string>
 #include "step_writer.h"
 #include <openswx/container.h>
@@ -107,36 +109,52 @@ static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
       if (stream.name != "Contents/DisplayLists") continue;
       const auto faces = openswx::DrawingGeometryReader::ReadFaceTessellations(stream.decoded_data);
       if (!faces.ok()) break;
-      std::vector<float> tris;
+      std::vector<float> vertices;
       std::vector<float> normals;
+      std::vector<uint32_t> indices;
+      std::map<std::string, uint32_t> lookup;
       for (const auto& face : faces.value()) {
         for (const auto& t : face.triangles) {
           for (int k = 0; k < 3; ++k) {
             const auto& v = face.vertices[t[k]];
-            tris.push_back(static_cast<float>(v.x * 1000.0));
-            tris.push_back(static_cast<float>(v.y * 1000.0));
-            tris.push_back(static_cast<float>(v.z * 1000.0));
+            float nx = 0.0f, ny = 0.0f, nz = 0.0f;
             if (t[k] < face.normals.size()) {
               const auto& n = face.normals[t[k]];
-              normals.push_back(static_cast<float>(n.x));
-              normals.push_back(static_cast<float>(n.y));
-              normals.push_back(static_cast<float>(n.z));
+              nx = static_cast<float>(n.x);
+              ny = static_cast<float>(n.y);
+              nz = static_cast<float>(n.z);
+            }
+            char key[128];
+            std::snprintf(key, sizeof key, "%.5f,%.5f,%.5f,%.3f,%.3f,%.3f",
+                          v.x * 1000.0, v.y * 1000.0, v.z * 1000.0, nx, ny, nz);
+            auto found = lookup.find(key);
+            if (found == lookup.end()) {
+              const uint32_t index = static_cast<uint32_t>(vertices.size() / 3);
+              lookup.emplace(key, index);
+              vertices.push_back(static_cast<float>(v.x * 1000.0));
+              vertices.push_back(static_cast<float>(v.y * 1000.0));
+              vertices.push_back(static_cast<float>(v.z * 1000.0));
+              normals.push_back(nx);
+              normals.push_back(ny);
+              normals.push_back(nz);
+              indices.push_back(index);
             } else {
-              normals.push_back(0.0f);
-              normals.push_back(0.0f);
-              normals.push_back(0.0f);
+              indices.push_back(found->second);
             }
           }
         }
       }
-      triangles = tris.size() / 9;
+      triangles = indices.size() / 3;
       FILE* file = std::fopen(output, "wb");
       if (file != nullptr) {
-        const uint32_t count = static_cast<uint32_t>(triangles);
-        std::fwrite("CVM2", 1, 4, file);
-        std::fwrite(&count, sizeof(count), 1, file);
-        std::fwrite(tris.data(), sizeof(float), tris.size(), file);
+        const uint32_t triCount = static_cast<uint32_t>(triangles);
+        const uint32_t vertexCount = static_cast<uint32_t>(vertices.size() / 3);
+        std::fwrite("CVM3", 1, 4, file);
+        std::fwrite(&triCount, sizeof(triCount), 1, file);
+        std::fwrite(&vertexCount, sizeof(vertexCount), 1, file);
+        std::fwrite(vertices.data(), sizeof(float), vertices.size(), file);
         std::fwrite(normals.data(), sizeof(float), normals.size(), file);
+        std::fwrite(indices.data(), sizeof(uint32_t), indices.size(), file);
         std::fclose(file);
       }
       break;
