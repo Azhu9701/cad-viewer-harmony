@@ -21054,7 +21054,8 @@ void main() {
     hideOverlay();
     hidePoster();
     const size = box.getSize(new Vector3());
-    showStatus(name + " \xB7 " + triangles + " \u4E2A\u4E09\u89D2\u9762 \xB7 " + Math.round(performance.now() - started) + " \u6BEB\u79D2 \xB7 \u5C3A\u5BF8 " + Math.round(size.x) + "\xD7" + Math.round(size.y) + "\xD7" + Math.round(size.z));
+    const loadMs = Math.round(performance.now() - started);
+    showStatus(name + " \xB7 " + triangles + " \u4E2A\u4E09\u89D2\u9762 \xB7 " + (nativeMs > 0 ? "\u89E3\u6790 " + nativeMs + " \u6BEB\u79D2 + \u8F7D\u5165 " : "") + loadMs + " \u6BEB\u79D2 \xB7 \u5C3A\u5BF8 " + Math.round(size.x) + "\xD7" + Math.round(size.y) + "\xD7" + Math.round(size.z));
   }
   window.openMesh = openMesh;
   function buildFromMeshes(meshes) {
@@ -21731,6 +21732,10 @@ void main() {
       observer.observe(stage);
     }
   }
+  var nativeMs = 0;
+  window.setNativeMs = (ms) => {
+    nativeMs = Number(ms) || 0;
+  };
   window.__debugState = () => ({
     camera: camera.position.toArray().map((v) => Math.round(v * 1e3) / 1e3),
     status: (document.getElementById("hint") || {}).textContent || "",

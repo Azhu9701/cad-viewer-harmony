@@ -68,7 +68,9 @@ struct Index {
       this.runJs(`openMesh(${JSON.stringify(LOCAL_HOST + '/display.mesh')}, 'example.sldprt (缓存)')`);
       return;
     }
+    const startedAt = Date.now();
     const displayTriangles: number = extractDisplayMesh(sandboxPath, displayMeshPath) as number;
+    this.runJs(`setNativeMs(${Date.now() - startedAt})`);
     if (displayTriangles > 0) {
       fileIo.copyFileSync(displayMeshPath, cachedDisplay);
       this.runJs(`openMesh(${JSON.stringify(LOCAL_HOST + '/display.mesh')}, 'example.sldprt')`);
