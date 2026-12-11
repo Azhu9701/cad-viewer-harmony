@@ -21512,9 +21512,20 @@ void main() {
     return panel;
   }
   function applyPartVisibility() {
-    for (let p = 0; p < model.children.length && p < partVisibility.length; p++) {
-      model.children[p].visible = partVisibility[p];
+    if (model.children.length === partRanges.length) {
+      for (let p = 0; p < model.children.length; p++) {
+        model.children[p].visible = partVisibility[p];
+      }
+      return;
     }
+    if (!activeGeometry || !fullIndexArray) return;
+    const kept = [];
+    for (let p = 0; p < partRanges.length; p++) {
+      if (!partVisibility[p]) continue;
+      const part = partRanges[p];
+      for (let i = part.first; i < part.first + part.count; i++) kept.push(fullIndexArray[i]);
+    }
+    activeGeometry.setIndex(new BufferAttribute(new Uint32Array(kept), 1));
   }
   window.setParts = (payload) => {
     try {
@@ -21530,7 +21541,9 @@ void main() {
         bom: p.bom !== false
       }));
       partVisibility = partRanges.map((p) => !p.hidden);
-      if (activeGeometry && fullIndexArray) {
+      const colors = new Set(partRanges.map((p) => p.color || 13292014));
+      const splitPerPart = colors.size > 1;
+      if (splitPerPart && activeGeometry && fullIndexArray) {
         const sharedPos = activeGeometry.getAttribute("position");
         const sharedNorm = activeGeometry.getAttribute("normal");
         clearModel();
@@ -21743,6 +21756,7 @@ void main() {
     status: (document.getElementById("hint") || {}).textContent || "",
     quickMenu: !!quickMenu,
     partCount: partRanges.length,
+    meshes: model.children.length,
     touch: { ...touchLog },
     target: controls.target.toArray().map((v) => Math.round(v * 1e3) / 1e3)
   });
