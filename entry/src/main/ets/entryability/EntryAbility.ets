@@ -21,7 +21,8 @@ export default class EntryAbility extends UIAbility {
         navigationBarContentColor: '#E9EDF2'
       }).catch(() => {
       });
-      win.setWindowLayoutFullScreen(true).catch(() => {
+      // Keep the layout inside the safe area so the app bar stays visible.
+      win.setWindowLayoutFullScreen(false).catch(() => {
       });
     });
   }
