@@ -21604,6 +21604,7 @@ void main() {
   };
   var longPressTimer = null;
   var quickMenu = null;
+  var activeTouchCount = 0;
   function hideQuickMenu() {
     if (quickMenu) {
       quickMenu.remove();
@@ -21634,11 +21635,25 @@ void main() {
     quickMenu = menu;
   }
   var longPressOrigin = { x: 0, y: 0 };
+  renderer.domElement.addEventListener("touchstart", (event) => {
+    activeTouchCount = event.touches.length;
+    if (activeTouchCount > 1) {
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    }
+  }, { passive: true });
+  renderer.domElement.addEventListener("touchend", (event) => {
+    activeTouchCount = event.touches.length;
+  }, { passive: true });
   renderer.domElement.addEventListener("pointerdown", (event) => {
     hideQuickMenu();
+    if (activeTouchCount > 1) return;
     longPressOrigin = { x: event.clientX, y: event.clientY };
     longPressTimer = window.setTimeout(() => {
       longPressTimer = null;
+      if (activeTouchCount > 1) return;
       showQuickMenu(longPressOrigin.x, longPressOrigin.y);
     }, 600);
   });
@@ -21657,7 +21672,8 @@ void main() {
     }
   });
   var lastTapAt = 0;
-  renderer.domElement.addEventListener("touchend", () => {
+  renderer.domElement.addEventListener("touchend", (event) => {
+    if (event.touches.length !== 0 || event.changedTouches.length !== 1) return;
     const now = Date.now();
     if (now - lastTapAt < 300) {
       lastTapAt = 0;
@@ -21665,6 +21681,22 @@ void main() {
     } else {
       lastTapAt = now;
     }
+  });
+  var touchLog = { starts: 0, starts2: 0, moves2: 0 };
+  renderer.domElement.addEventListener("touchstart", (event) => {
+    touchLog.starts++;
+    if (event.touches.length >= 2) touchLog.starts2++;
+  }, { passive: true });
+  renderer.domElement.addEventListener("touchmove", (event) => {
+    if (event.touches.length >= 2) touchLog.moves2++;
+  }, { passive: true });
+  window.__debugState = () => ({
+    camera: camera.position.toArray().map((v) => Math.round(v * 1e3) / 1e3),
+    status: (document.getElementById("hint") || {}).textContent || "",
+    quickMenu: !!quickMenu,
+    partCount: partRanges.length,
+    touch: { ...touchLog },
+    target: controls.target.toArray().map((v) => Math.round(v * 1e3) / 1e3)
   });
   window.resetView = () => {
     if (lastBox) {
