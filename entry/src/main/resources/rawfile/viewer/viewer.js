@@ -21401,8 +21401,8 @@ void main() {
     else showStatus("\u6587\u4EF6\u5939\u6D4F\u89C8\u53EA\u5728\u5B89\u88C5\u540E\u7684\u5E94\u7528\u91CC\u53EF\u7528\u3002");
   };
   document.getElementById("arm").onclick = () => {
-    if (globalThis.Android) {
-      window.openStep(new URL("samples/arm.step", document.baseURI).toString(), "\u4ECE\u81C2v1.2-2");
+    if (globalThis.Android && Android.sample) {
+      Android.sample();
       return;
     }
     if (globalThis.__SAMPLE_STEP_BASE64) {
