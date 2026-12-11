@@ -1,7 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { convertToStep, convertToMesh, convertToPreview } from 'libcadconvert.so';
+import { convertToStep, convertToMesh, convertToPreview, extractDisplayMesh } from 'libcadconvert.so';
 import { McpServer } from '../mcp/McpServer';
 import { componentSnapshot } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
@@ -173,6 +173,16 @@ struct Index {
 
   // One cached STEP per source file, keyed by name+size+mtime so a repeat open
   // skips the conversion entirely.
+  cachedDisplayMeshFor(path: string): string {
+    let stat: fileIo.Stat | null = null;
+    try {
+      stat = fileIo.statSync(path);
+    } catch (error) {
+      return getContext(this).filesDir + '/display_cache_missing.mesh';
+    }
+    return getContext(this).filesDir + '/display_' + stat.size + '_' + stat.mtime + '.mesh';
+  }
+
   cachedStepFor(path: string): string {
     const stat = fileIo.statSync(path);
     const key = `${path}_${stat.size}_${stat.mtime}`;
@@ -209,6 +219,21 @@ struct Index {
       if (lower.endsWith('.sldprt')) {
         // Show the file's own SolidWorks preview while conversion runs.
         this.showPreviewPoster(sandboxInput);
+        // Preferred path: the mesh SolidWorks itself displays (DisplayLists).
+        const displayMeshPath = getContext(this).filesDir + '/display.mesh';
+        const cachedDisplay = this.cachedDisplayMeshFor(sandboxInput);
+        if (fileIo.accessSync(cachedDisplay)) {
+          fileIo.copyFileSync(cachedDisplay, displayMeshPath);
+          this.runJs(`openMesh(${JSON.stringify(LOCAL_HOST + '/display.mesh')}, ${JSON.stringify(name)})`);
+          return;
+        }
+        this.runJs(`showStatus('正在解析显示网格 ' + ${JSON.stringify(name)})`);
+        const triangleCount: number = extractDisplayMesh(sandboxInput, displayMeshPath) as number;
+        if (triangleCount > 0) {
+          fileIo.copyFileSync(displayMeshPath, cachedDisplay);
+          this.runJs(`openMesh(${JSON.stringify(LOCAL_HOST + '/display.mesh')}, ${JSON.stringify(name)})`);
+          return;
+        }
         const cachedStep = this.cachedStepFor(sandboxInput);
         if (fileIo.accessSync(cachedStep)) {
           fileIo.copyFileSync(cachedStep, this.currentFile());
@@ -321,8 +346,11 @@ struct Index {
           if (event.request.getRequestUrl().indexOf(LOCAL_HOST) === 0) {
             const response = new WebResourceResponse();
             try {
-              const wantsMesh = event.request.getRequestUrl().endsWith('.mesh');
-              const path = wantsMesh ? this.currentMesh() : this.currentFile();
+              const url = event.request.getRequestUrl();
+              const wantsDisplay = url.endsWith('/display.mesh');
+              const wantsMesh = !wantsDisplay && url.endsWith('.mesh');
+              const path = wantsDisplay ? (getContext(this).filesDir + '/display.mesh')
+                          : (wantsMesh ? this.currentMesh() : this.currentFile());
               const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
               const stat = fileIo.statSync(path);
               const buffer = new ArrayBuffer(stat.size);
