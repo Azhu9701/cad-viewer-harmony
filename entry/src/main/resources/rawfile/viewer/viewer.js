@@ -20752,6 +20752,17 @@ void main() {
   (() => {
     const params = new URLSearchParams(location.search);
     const meshParam = params.get("mesh");
+    const stepParam = params.get("step");
+    if (stepParam) {
+      window.setTimeout(() => {
+        openStep(stepParam, "step").then(() => {
+          document.title = "STEP OK";
+        }).catch((error) => {
+          document.title = "STEP ERROR " + (error.message || "");
+        });
+      }, 50);
+      return;
+    }
     if (meshParam) {
       window.setTimeout(() => {
         const done = () => {
@@ -20912,8 +20923,8 @@ void main() {
       result = occt.ReadStepFile(bytes, {
         linearUnit: "millimeter",
         linearDeflectionType: "bounding_box_ratio",
-        linearDeflection: 0.02,
-        angularDeflection: 0.3
+        linearDeflection: 0.01,
+        angularDeflection: 0.25
       });
     } catch (parseError) {
       hideOverlay();
