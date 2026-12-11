@@ -233,6 +233,12 @@ struct Index {
       this.runJs(`showStatus('正在装配 ' + ${JSON.stringify(name)})`);
       const meshPath = getContext(this).filesDir + '/display.mesh';
       const report: string = loadAssembly(assemblyPath, meshPath) as string;
+      // Without the part files the assembly has no geometry; say so plainly
+      // instead of showing an empty viewport.
+      if (report.indexOf('\"triangles\":0') >= 0) {
+        this.runJs(`showStatus('这个装配没有解析出几何：请把它的零件文件一起选中（同一文件夹里的 .sldprt）')`);
+        return;
+      }
       this.runJs(`openMesh(${JSON.stringify(LOCAL_HOST + '/display.mesh')}, ${JSON.stringify(name)})`);
       this.runJs(`setParts(${JSON.stringify(report)})`);
     } catch (error) {
