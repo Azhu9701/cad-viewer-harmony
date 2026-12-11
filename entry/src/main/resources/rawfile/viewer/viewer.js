@@ -21417,9 +21417,10 @@ void main() {
   var partVisibility = [];
   var originalPositions = null;
   var modelCenter = { x: 0, y: 0, z: 0 };
+  var modelSize = 0;
   window.setExplode = (t) => {
     try {
-      const factor = (Number(t) || 0) * 0.8;
+      const factor = Math.max(0, Math.min(1, Number(t) || 0)) * 0.5;
       if (!activeGeometry || !originalPositions || partRanges.length === 0) return;
       const pos = activeGeometry.getAttribute("position").array;
       const vertexTotal = pos.length / 3;
@@ -21438,16 +21439,32 @@ void main() {
         cx /= count;
         cy /= count;
         cz /= count;
-        const dx = cx - modelCenter.x;
-        const dy = cy - modelCenter.y;
-        const dz = cz - modelCenter.z;
+        let dx = cx - modelCenter.x;
+        let dy = cy - modelCenter.y;
+        let dz = cz - modelCenter.z;
+        const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const reach = (modelSize || 1) * 0.45 * Math.min(1, Number(t) || 0);
+        if (length < (modelSize || 1) * 0.02) {
+          dx = 0;
+          dy = 0;
+          dz = 1;
+        } else {
+          dx /= length;
+          dy /= length;
+          dz /= length;
+        }
+        dx *= reach / 0.5;
+        dy *= reach / 0.5;
+        dz *= reach / 0.5;
         for (let v = start; v < end; v++) {
-          pos[v * 3] = originalPositions[v * 3] + dx * factor;
-          pos[v * 3 + 1] = originalPositions[v * 3 + 1] + dy * factor;
-          pos[v * 3 + 2] = originalPositions[v * 3 + 2] + dz * factor;
+          pos[v * 3] = originalPositions[v * 3] + dx;
+          pos[v * 3 + 1] = originalPositions[v * 3 + 1] + dy;
+          pos[v * 3 + 2] = originalPositions[v * 3 + 2] + dz;
         }
       }
       activeGeometry.getAttribute("position").needsUpdate = true;
+      activeGeometry.computeBoundingBox();
+      if (lastBox) fit(activeGeometry.boundingBox);
     } catch (error) {
       console.error("setExplode failed", error);
     }
@@ -21546,6 +21563,16 @@ void main() {
         modelCenter.x /= count;
         modelCenter.y /= count;
         modelCenter.z /= count;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (let v = 0; v < array.length; v += 3) {
+          minX = Math.min(minX, array[v]);
+          maxX = Math.max(maxX, array[v]);
+          minY = Math.min(minY, array[v + 1]);
+          maxY = Math.max(maxY, array[v + 1]);
+          minZ = Math.min(minZ, array[v + 2]);
+          maxZ = Math.max(maxZ, array[v + 2]);
+        }
+        modelSize = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) || 1;
       }
       const sliderRow = document.createElement("div");
       sliderRow.style.cssText = "display:flex;gap:6px;align-items:center;margin-top:6px;";
