@@ -78,7 +78,7 @@ struct Index {
       return;
     }
     fileIo.copyFileSync(this.currentFile(), cachedStep);
-    this.buildMesh(sandboxPath);
+    if (this.useMeshDisplay) this.buildMesh(sandboxPath);
     this.lastMeshes = 0;
     this.runJs(`showStatus('自检：转换 ' + ${seconds} + ' 秒，面 ' + ${parsed.faces})`);
     this.openCurrent('example.sldprt');
@@ -207,7 +207,7 @@ struct Index {
           return;
         }
         fileIo.copyFileSync(this.currentFile(), cachedStep);
-        this.buildMesh(sandboxInput);
+        if (this.useMeshDisplay) this.buildMesh(sandboxInput);
         this.runJs(`showStatus(${JSON.stringify(name)} + ' 转换 ' + ${seconds} + ' 秒，面 ' + ${parsed.faces})`);
         this.openCurrent(name);
         return;
@@ -241,7 +241,7 @@ struct Index {
   // The fast mesh path is still geometrically rough; the STEP path is slow on
   // first open but correct, so it stays the default until the tessellator is
   // trustworthy.
-  private useMeshDisplay: boolean = true;
+  private useMeshDisplay: boolean = false;
 
   openCurrent(name: string): void {
     if (this.useMeshDisplay && fileIo.accessSync(this.currentMesh())) {
