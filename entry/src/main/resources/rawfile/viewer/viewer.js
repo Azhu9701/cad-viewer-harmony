@@ -21505,14 +21505,9 @@ void main() {
     return panel;
   }
   function applyPartVisibility() {
-    if (!activeGeometry || !fullIndexArray) return;
-    const kept = [];
-    for (let p = 0; p < partRanges.length; p++) {
-      if (!partVisibility[p]) continue;
-      const part = partRanges[p];
-      for (let i = part.first; i < part.first + part.count; i++) kept.push(fullIndexArray[i]);
+    for (let p = 0; p < model.children.length && p < partVisibility.length; p++) {
+      model.children[p].visible = partVisibility[p];
     }
-    activeGeometry.setIndex(new BufferAttribute(new Uint32Array(kept), 1));
   }
   window.setParts = (payload) => {
     try {
@@ -21523,10 +21518,32 @@ void main() {
         count: Number(p.count) || 0,
         vfirst: Number(p.vfirst) || 0,
         vcount: Number(p.vcount) || 0,
+        color: Number(p.color) || 0,
         hidden: !!p.hidden,
         bom: p.bom !== false
       }));
       partVisibility = partRanges.map((p) => !p.hidden);
+      if (activeGeometry && fullIndexArray) {
+        const sharedPos = activeGeometry.getAttribute("position");
+        const sharedNorm = activeGeometry.getAttribute("normal");
+        clearModel();
+        partRanges.forEach((part, index) => {
+          const geometry = new BufferGeometry();
+          geometry.setAttribute("position", sharedPos);
+          if (sharedNorm) geometry.setAttribute("normal", sharedNorm);
+          const slice = fullIndexArray.subarray(part.first, part.first + part.count);
+          geometry.setIndex(new BufferAttribute(Uint32Array.from(slice), 1));
+          const mesh = new Mesh(geometry, new MeshStandardMaterial({
+            color: part.color || 13292014,
+            metalness: 0.1,
+            roughness: 0.5,
+            side: DoubleSide
+          }));
+          mesh.visible = partVisibility[index];
+          model.add(mesh);
+        });
+        if (model.children.length > 0) activeGeometry = model.children[0].geometry;
+      }
       const panel = ensurePartsPanel();
       panel.innerHTML = "";
       const body = document.createElement("div");

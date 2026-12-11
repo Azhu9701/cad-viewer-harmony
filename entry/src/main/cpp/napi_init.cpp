@@ -203,6 +203,7 @@ static napi_value LoadAssembly(napi_env env, napi_callback_info info) {
     report += "{\"name\":\"" + name + "\",\"hidden\":" + (part.hidden ? "true" : "false") +
               ",\"bom\":" + (part.excluded_from_bom ? "false" : "true") +
               ",\"resolved\":" + (part.resolved ? "true" : "false") +
+              ",\"color\":" + std::to_string(part.color) +
               ",\"first\":" + std::to_string(part.first_index) +
               ",\"count\":" + std::to_string(part.index_count) +
               ",\"vfirst\":" + std::to_string(part.first_vertex) +
