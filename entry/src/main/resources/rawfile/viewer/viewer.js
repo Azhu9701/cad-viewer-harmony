@@ -21511,7 +21511,20 @@ void main() {
     document.getElementById("stage").appendChild(panel);
     return panel;
   }
+  var partGroups = [];
   function applyPartVisibility() {
+    if (partGroups.length > 0) {
+      for (const group of partGroups) {
+        const kept2 = [];
+        for (const index of group.parts) {
+          if (!partVisibility[index]) continue;
+          const part = partRanges[index];
+          for (let i = part.first; i < part.first + part.count; i++) kept2.push(fullIndexArray[i]);
+        }
+        group.geometry.setIndex(new BufferAttribute(new Uint32Array(kept2), 1));
+      }
+      return;
+    }
     if (model.children.length === partRanges.length) {
       for (let p = 0; p < model.children.length; p++) {
         model.children[p].visible = partVisibility[p];
@@ -21543,26 +21556,32 @@ void main() {
       partVisibility = partRanges.map((p) => !p.hidden);
       const colors = new Set(partRanges.map((p) => p.color || 13292014));
       const splitPerPart = colors.size > 1;
+      partGroups = [];
       if (splitPerPart && activeGeometry && fullIndexArray) {
         const sharedPos = activeGeometry.getAttribute("position");
         const sharedNorm = activeGeometry.getAttribute("normal");
         clearModel();
+        const byColor = /* @__PURE__ */ new Map();
         partRanges.forEach((part, index) => {
+          const color = part.color || 13292014;
+          if (!byColor.has(color)) byColor.set(color, []);
+          byColor.get(color).push(index);
+        });
+        for (const [color, indices] of byColor) {
           const geometry = new BufferGeometry();
           geometry.setAttribute("position", sharedPos);
           if (sharedNorm) geometry.setAttribute("normal", sharedNorm);
-          const slice = fullIndexArray.subarray(part.first, part.first + part.count);
-          geometry.setIndex(new BufferAttribute(Uint32Array.from(slice), 1));
+          geometry.setIndex(new BufferAttribute(new Uint32Array(0), 1));
           const mesh = new Mesh(geometry, new MeshStandardMaterial({
-            color: part.color || 13292014,
+            color,
             metalness: 0.1,
             roughness: 0.5,
             side: DoubleSide
           }));
-          mesh.visible = partVisibility[index];
           model.add(mesh);
-        });
-        if (model.children.length > 0) activeGeometry = model.children[0].geometry;
+          partGroups.push({ parts: indices, geometry });
+        }
+        activeGeometry = model.children.length > 0 ? model.children[0].geometry : activeGeometry;
       }
       const panel = ensurePartsPanel();
       panel.innerHTML = "";
