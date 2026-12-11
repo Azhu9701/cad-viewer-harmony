@@ -108,6 +108,7 @@ static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
       const auto faces = openswx::DrawingGeometryReader::ReadFaceTessellations(stream.decoded_data);
       if (!faces.ok()) break;
       std::vector<float> tris;
+      std::vector<float> normals;
       for (const auto& face : faces.value()) {
         for (const auto& t : face.triangles) {
           for (int k = 0; k < 3; ++k) {
@@ -115,6 +116,16 @@ static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
             tris.push_back(static_cast<float>(v.x * 1000.0));
             tris.push_back(static_cast<float>(v.y * 1000.0));
             tris.push_back(static_cast<float>(v.z * 1000.0));
+            if (t[k] < face.normals.size()) {
+              const auto& n = face.normals[t[k]];
+              normals.push_back(static_cast<float>(n.x));
+              normals.push_back(static_cast<float>(n.y));
+              normals.push_back(static_cast<float>(n.z));
+            } else {
+              normals.push_back(0.0f);
+              normals.push_back(0.0f);
+              normals.push_back(0.0f);
+            }
           }
         }
       }
@@ -122,9 +133,10 @@ static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
       FILE* file = std::fopen(output, "wb");
       if (file != nullptr) {
         const uint32_t count = static_cast<uint32_t>(triangles);
-        std::fwrite("CVM1", 1, 4, file);
+        std::fwrite("CVM2", 1, 4, file);
         std::fwrite(&count, sizeof(count), 1, file);
         std::fwrite(tris.data(), sizeof(float), tris.size(), file);
+        std::fwrite(normals.data(), sizeof(float), normals.size(), file);
         std::fclose(file);
       }
       break;
