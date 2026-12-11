@@ -70,10 +70,10 @@ struct Index {
     }
     const startedAt = Date.now();
     const displayTriangles: number = extractDisplayMesh(sandboxPath, displayMeshPath) as number;
-    this.runJs(`setNativeMs(${Date.now() - startedAt})`);
+    const nativeMs = Date.now() - startedAt;
     if (displayTriangles > 0) {
       fileIo.copyFileSync(displayMeshPath, cachedDisplay);
-      this.runJs(`openMesh(${JSON.stringify(LOCAL_HOST + '/display.mesh')}, 'example.sldprt')`);
+      this.runJs(`openMesh(${JSON.stringify(LOCAL_HOST + '/display.mesh')}, 'example.sldprt', ${nativeMs})`);
       return;
     }
     const cachedStep = this.cachedStepFor(sandboxPath);

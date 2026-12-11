@@ -20997,7 +20997,8 @@ void main() {
     const stepSize = stepBox.getSize(new Vector3());
     showStatus(name + " \xB7 \u89E3\u6790 " + parseSeconds + " \u79D2 \xB7 " + model.children.length + " \u4E2A\u7F51\u683C \xB7 \u5C3A\u5BF8 " + Math.round(stepSize.x) + "\xD7" + Math.round(stepSize.y) + "\xD7" + Math.round(stepSize.z));
   }
-  async function openMesh(url, name) {
+  async function openMesh(url, name, nativeMsValue) {
+    if (nativeMsValue !== void 0) nativeMs = Number(nativeMsValue) || 0;
     const started = performance.now();
     showStatus("\u6B63\u5728\u8BFB\u53D6 " + name);
     const response = await fetch(url);
