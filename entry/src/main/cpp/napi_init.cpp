@@ -109,6 +109,9 @@ static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
       if (stream.name != "Contents/DisplayLists") continue;
       const auto faces = openswx::DrawingGeometryReader::ReadFaceTessellations(stream.decoded_data);
       if (!faces.ok()) break;
+      uint32_t materialRgb = 0x8EC8C3u;
+      const auto appearances = openswx::DrawingGeometryReader::ReadAppearances(stream.decoded_data);
+      if (!appearances.empty()) materialRgb = appearances.front().rgb & 0xffffffu;
       std::vector<float> vertices;
       std::vector<float> normals;
       std::vector<uint32_t> indices;
@@ -149,9 +152,10 @@ static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
       if (file != nullptr) {
         const uint32_t triCount = static_cast<uint32_t>(triangles);
         const uint32_t vertexCount = static_cast<uint32_t>(vertices.size() / 3);
-        std::fwrite("CVM3", 1, 4, file);
+        std::fwrite("CVM4", 1, 4, file);
         std::fwrite(&triCount, sizeof(triCount), 1, file);
         std::fwrite(&vertexCount, sizeof(vertexCount), 1, file);
+        std::fwrite(&materialRgb, sizeof(materialRgb), 1, file);
         std::fwrite(vertices.data(), sizeof(float), vertices.size(), file);
         std::fwrite(normals.data(), sizeof(float), normals.size(), file);
         std::fwrite(indices.data(), sizeof(uint32_t), indices.size(), file);
