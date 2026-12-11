@@ -89,6 +89,26 @@ static napi_value ConvertToPreview(napi_env env, napi_callback_info info) {
 
 // Extracts the mesh SolidWorks itself displays (Contents/DisplayLists) and
 // writes it as CVM1 triangles. Returns the triangle count.
+// SolidWorks stores the part colour after the moVisualProperties_c marker in
+// ThirdPtyStore/VisualStates, as a COLORREF (0x00BBGGRR).
+static uint32_t VisualStatesColor(const openswx::ContainerInspection& inspected) {
+  const std::string marker = "moVisualProperties_c";
+  for (const auto& stream : inspected.streams) {
+    if (stream.name.find("VisualStates") == std::string::npos) continue;
+    const auto& d = stream.decoded_data;
+    for (std::size_t i = 0; i + marker.size() + 4 <= d.size(); ++i) {
+      if (std::memcmp(d.data() + i, marker.data(), marker.size()) != 0) continue;
+      uint32_t colorref = 0;
+      std::memcpy(&colorref, d.data() + i + marker.size(), 4);
+      const uint32_t r = colorref & 0xff;
+      const uint32_t g = (colorref >> 8) & 0xff;
+      const uint32_t b = (colorref >> 16) & 0xff;
+      return (r << 16) | (g << 8) | b;
+    }
+  }
+  return 0;
+}
+
 static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
   size_t argc = 2;
   napi_value args[2] = {nullptr};
@@ -113,6 +133,7 @@ static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
       uint32_t materialRgb = 0x8EC8C3u;
       const auto appearances = openswx::DrawingGeometryReader::ReadAppearances(stream.decoded_data);
       if (!appearances.empty()) materialRgb = appearances.front().rgb & 0xffffffu;
+      else materialRgb = VisualStatesColor(inspected.value());
       std::vector<float> vertices;
       std::vector<float> normals;
       std::vector<uint32_t> indices;
