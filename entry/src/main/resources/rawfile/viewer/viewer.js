@@ -20999,6 +20999,7 @@ void main() {
   }
   async function openMesh(url, name, nativeMsValue) {
     if (nativeMsValue !== void 0) nativeMs = Number(nativeMsValue) || 0;
+    console.log("[openMesh] native=" + nativeMsValue + " -> " + nativeMs);
     const started = performance.now();
     showStatus("\u6B63\u5728\u8BFB\u53D6 " + name);
     const response = await fetch(url);

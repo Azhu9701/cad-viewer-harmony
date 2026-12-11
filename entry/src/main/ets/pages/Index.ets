@@ -197,7 +197,7 @@ struct Index {
       return getContext(this).filesDir + '/display_cache_missing.mesh';
     }
     // Bump the version when the extraction changes so old caches are rebuilt.
-    return getContext(this).filesDir + '/display_v2_' + stat.size + '_' + stat.mtime + '.mesh';
+    return getContext(this).filesDir + '/display_v3_' + stat.size + '_' + stat.mtime + '.mesh';
   }
 
   cachedStepFor(path: string): string {
