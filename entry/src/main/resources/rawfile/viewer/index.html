@@ -16,6 +16,8 @@
     --safe-bottom: 0px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  /* Let the 3D view own every gesture: no page scroll or browser zoom. */
+  #view, #view canvas { touch-action: none; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font-family: -apple-system, "HarmonyOS Sans", "Noto Sans SC", sans-serif;
     display: flex; flex-direction: column; overflow: hidden; }
@@ -68,7 +70,7 @@
     border: 1px solid var(--line);
   }
   #viewcube button {
-    min-height: 36px; padding: 0; border-radius: 8px;
+    min-height: 44px; padding: 0; border-radius: 8px;
     background: #2b3138; color: var(--text); border: 0; font-size: 13px;
   }
   #sheet {

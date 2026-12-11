@@ -20683,6 +20683,12 @@ void main() {
     userMoved = true;
   });
   controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+  controls.rotateSpeed = 0.8;
+  controls.zoomSpeed = 0.9;
+  controls.panSpeed = 0.9;
+  controls.screenSpacePanning = true;
+  controls.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN };
   var model = new Group();
   scene.add(model);
   function resize() {
@@ -21562,6 +21568,16 @@ void main() {
       console.error("setParts failed", error);
     }
   };
+  var lastTapAt = 0;
+  renderer.domElement.addEventListener("touchend", () => {
+    const now = Date.now();
+    if (now - lastTapAt < 300) {
+      lastTapAt = 0;
+      window.resetView();
+    } else {
+      lastTapAt = now;
+    }
+  });
   window.resetView = () => {
     if (lastBox) {
       userMoved = false;
