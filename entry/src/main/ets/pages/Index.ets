@@ -60,6 +60,20 @@ struct Index {
     const target = fileIo.openSync(sandboxPath, fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
     fileIo.writeSync(target.fd, content.buffer as ArrayBuffer);
     fileIo.closeSync(target);
+    // Same order as a real open: SolidWorks display mesh first.
+    const displayMeshPath = getContext(this).filesDir + '/display.mesh';
+    const cachedDisplay = this.cachedDisplayMeshFor(sandboxPath);
+    if (fileIo.accessSync(cachedDisplay)) {
+      fileIo.copyFileSync(cachedDisplay, displayMeshPath);
+      this.runJs(`openMesh(${JSON.stringify(LOCAL_HOST + '/display.mesh')}, 'example.sldprt (缓存)')`);
+      return;
+    }
+    const displayTriangles: number = extractDisplayMesh(sandboxPath, displayMeshPath) as number;
+    if (displayTriangles > 0) {
+      fileIo.copyFileSync(displayMeshPath, cachedDisplay);
+      this.runJs(`openMesh(${JSON.stringify(LOCAL_HOST + '/display.mesh')}, 'example.sldprt')`);
+      return;
+    }
     const cachedStep = this.cachedStepFor(sandboxPath);
     if (fileIo.accessSync(cachedStep)) {
       fileIo.copyFileSync(cachedStep, this.currentFile());
