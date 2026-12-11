@@ -6,6 +6,7 @@
 #include <openswx/container.h>
 #include <openswx/document.h>
 #include <openswx/drawing_geometry.h>
+#include <openswx/assembly_mesh.h>
 
 static napi_value ConvertToStep(napi_env env, napi_callback_info info) {
   size_t argc = 2;
@@ -169,13 +170,73 @@ static napi_value ExtractDisplayMesh(napi_env env, napi_callback_info info) {
   return out;
 }
 
+// Loads an assembly: merges the display meshes of the parts stored next to it
+// and reports the component list. Writes CVM4 to `output`.
+static napi_value LoadAssembly(napi_env env, napi_callback_info info) {
+  size_t argc = 2;
+  napi_value args[2] = {nullptr};
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  if (argc < 2) {
+    napi_throw_error(env, nullptr, "expected assembly and output paths");
+    return nullptr;
+  }
+  char input[1024] = {0};
+  char output[1024] = {0};
+  size_t len = 0;
+  napi_get_value_string_utf8(env, args[0], input, sizeof(input) - 1, &len);
+  napi_get_value_string_utf8(env, args[1], output, sizeof(output) - 1, &len);
+
+  const auto mesh = openswx::BuildAssemblyMesh(input);
+  const uint32_t triangles = static_cast<uint32_t>(mesh.indices.size() / 3);
+  const uint32_t vertices = static_cast<uint32_t>(mesh.vertices.size() / 3);
+  std::string report = "{\"triangles\":" + std::to_string(triangles) +
+                      ",\"vertices\":" + std::to_string(vertices) + ",\"parts\":[";
+  for (std::size_t i = 0; i < mesh.parts.size(); ++i) {
+    const auto& part = mesh.parts[i];
+    if (i > 0) report += ",";
+    std::string name;
+    for (unsigned char c : part.name) {
+      if (c == '"' || c == '\\') { name.push_back('\\'); name.push_back(static_cast<char>(c)); }
+      else if (c < 0x20) { name.push_back(' '); }
+      else name.push_back(static_cast<char>(c));
+    }
+    report += "{\"name\":\"" + name + "\",\"hidden\":" + (part.hidden ? "true" : "false") +
+              ",\"bom\":" + (part.excluded_from_bom ? "false" : "true") +
+              ",\"resolved\":" + (part.resolved ? "true" : "false") +
+              ",\"first\":" + std::to_string(part.first_index) +
+              ",\"count\":" + std::to_string(part.index_count) + "}";
+  }
+  report += "]}";
+
+  if (!mesh.indices.empty()) {
+    std::vector<float> verticesOut(mesh.vertices);
+    const uint32_t rgb = 0xCAD1EEu;
+    FILE* file = std::fopen(output, "wb");
+    if (file != nullptr) {
+      std::fwrite("CVM4", 1, 4, file);
+      std::fwrite(&triangles, sizeof(triangles), 1, file);
+      std::fwrite(&vertices, sizeof(vertices), 1, file);
+      std::fwrite(&rgb, sizeof(rgb), 1, file);
+      std::fwrite(verticesOut.data(), sizeof(float), verticesOut.size(), file);
+      std::fwrite(mesh.normals.data(), sizeof(float), mesh.normals.size(), file);
+      std::fwrite(mesh.indices.data(), sizeof(uint32_t), mesh.indices.size(), file);
+      std::fclose(file);
+    }
+  }
+
+  napi_value result = nullptr;
+  napi_create_string_utf8(env, report.c_str(), report.size(), &result);
+  return result;
+}
+
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor desc[] = {
     {"convertToStep", nullptr, ConvertToStep, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"convertToMesh", nullptr, ConvertToMesh, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"convertToPreview", nullptr, ConvertToPreview, nullptr, nullptr, nullptr, napi_default, nullptr},
-    {"extractDisplayMesh", nullptr, ExtractDisplayMesh, nullptr, nullptr, nullptr, napi_default, nullptr}
+    {"extractDisplayMesh", nullptr, ExtractDisplayMesh, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"loadAssembly", nullptr, LoadAssembly, nullptr, nullptr, nullptr, napi_default, nullptr}
   };
   napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
   return exports;

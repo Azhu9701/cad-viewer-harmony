@@ -1,7 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { convertToStep, convertToMesh, convertToPreview, extractDisplayMesh } from 'libcadconvert.so';
+import { convertToStep, convertToMesh, convertToPreview, extractDisplayMesh, loadAssembly } from 'libcadconvert.so';
 import { McpServer } from '../mcp/McpServer';
 import { componentSnapshot } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
@@ -207,16 +207,56 @@ struct Index {
     return getContext(this).filesDir + '/conv_' + Math.abs(hash) + '.step';
   }
 
+  // Copies the assembly and its part files into the sandbox, then merges their
+  // display meshes using the assembly's component tree.
+  openAssembly(uris: string[], assemblyUri: string): void {
+    try {
+      const folder = getContext(this).filesDir + '/asm';
+      if (fileIo.accessSync(folder)) {
+        fileIo.rmdirSync(folder);
+      }
+      fileIo.mkdirSync(folder);
+      let assemblyPath = '';
+      for (const item of uris) {
+        const fileName = item.substring(item.lastIndexOf('/') + 1);
+        const target = folder + '/' + fileName;
+        const source = fileIo.openSync(item, fileIo.OpenMode.READ_ONLY);
+        const targetFile = fileIo.openSync(target, fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
+        fileIo.copyFileSync(source.fd, targetFile.fd);
+        fileIo.closeSync(source);
+        fileIo.closeSync(targetFile);
+        if (item === assemblyUri) {
+          assemblyPath = target;
+        }
+      }
+      const name = assemblyUri.substring(assemblyUri.lastIndexOf('/') + 1);
+      this.runJs(`showStatus('正在装配 ' + ${JSON.stringify(name)})`);
+      const meshPath = getContext(this).filesDir + '/display.mesh';
+      const report: string = loadAssembly(assemblyPath, meshPath) as string;
+      this.runJs(`openMesh(${JSON.stringify(LOCAL_HOST + '/display.mesh')}, ${JSON.stringify(name)})`);
+      this.runJs(`setParts(${JSON.stringify(report)})`);
+    } catch (error) {
+      const message = (error as BusinessError).message || '装配失败';
+      this.runJs(`showStatus(${JSON.stringify(message)})`);
+    }
+  }
+
   async pickAndConvert(): Promise<void> {
     try {
       const documentPicker = new picker.DocumentViewPicker(getContext(this));
       const uris = await documentPicker.select({
-        maxSelectNumber: 1,
+        // Assemblies need their part files, so several files can be selected.
+        maxSelectNumber: 64,
         fileSuffixFilters: ['.sldprt', '.sldasm', '.step', '.stp', '.stl'],
         defaultFilePathUri: '',
         selectMode: picker.DocumentSelectMode.FILE
       });
       if (!uris || uris.length === 0) {
+        return;
+      }
+      const assemblyUri = uris.find((item) => item.toLowerCase().endsWith('.sldasm'));
+      if (assemblyUri) {
+        this.openAssembly(uris, assemblyUri);
         return;
       }
       const uri = uris[0];

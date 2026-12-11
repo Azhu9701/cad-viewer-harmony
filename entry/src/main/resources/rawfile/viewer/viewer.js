@@ -21007,6 +21007,12 @@ void main() {
     if (normals) geometry.setAttribute("normal", new BufferAttribute(normals, 3));
     else geometry.computeVertexNormals();
     if (indices) geometry.setIndex(new BufferAttribute(indices, 1));
+    activeGeometry = geometry;
+    fullIndexArray = indices ? new Uint32Array(indices) : null;
+    partRanges = [];
+    partVisibility = [];
+    const panel = document.getElementById("parts");
+    if (panel) panel.remove();
     model.add(new Mesh(geometry, new MeshStandardMaterial({
       color: materialColor,
       metalness: 0.1,
@@ -21381,6 +21387,67 @@ void main() {
       anglePicks = [];
     }
   });
+  var partRanges = [];
+  var fullIndexArray = null;
+  var activeGeometry = null;
+  var partVisibility = [];
+  function ensurePartsPanel() {
+    let panel = document.getElementById("parts");
+    if (panel) return panel;
+    panel = document.createElement("div");
+    panel.id = "parts";
+    panel.style.cssText = "position:absolute;left:12px;bottom:12px;max-height:40%;overflow:auto;padding:8px 10px;border-radius:12px;background:rgba(29,33,39,.86);border:1px solid var(--line);font-size:13px;color:var(--text);max-width:60%;";
+    document.getElementById("stage").appendChild(panel);
+    return panel;
+  }
+  function applyPartVisibility() {
+    if (!activeGeometry || !fullIndexArray) return;
+    const kept = [];
+    for (let p = 0; p < partRanges.length; p++) {
+      if (!partVisibility[p]) continue;
+      const part = partRanges[p];
+      for (let i = part.first; i < part.first + part.count; i++) kept.push(fullIndexArray[i]);
+    }
+    activeGeometry.setIndex(new BufferAttribute(new Uint32Array(kept), 1));
+  }
+  window.setParts = (payload) => {
+    try {
+      const data = typeof payload === "string" ? JSON.parse(payload) : payload;
+      partRanges = (data.parts || []).map((p) => ({
+        name: p.name || "",
+        first: Number(p.first) || 0,
+        count: Number(p.count) || 0,
+        hidden: !!p.hidden,
+        bom: p.bom !== false
+      }));
+      partVisibility = partRanges.map((p) => !p.hidden);
+      const panel = ensurePartsPanel();
+      panel.innerHTML = "";
+      const title = document.createElement("div");
+      title.textContent = "\u96F6\u4EF6 " + partRanges.length + " \u4E2A";
+      title.style.cssText = "opacity:.7;margin-bottom:4px;";
+      panel.appendChild(title);
+      partRanges.forEach((part, index) => {
+        const row = document.createElement("label");
+        row.style.cssText = "display:flex;gap:6px;align-items:center;padding:2px 0;";
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = partVisibility[index];
+        box.onchange = () => {
+          partVisibility[index] = box.checked;
+          applyPartVisibility();
+        };
+        const text = document.createElement("span");
+        text.textContent = part.name + " \xB7 " + Math.round(part.count / 3) + " \u9762";
+        row.appendChild(box);
+        row.appendChild(text);
+        panel.appendChild(row);
+      });
+      applyPartVisibility();
+    } catch (error) {
+      console.error("setParts failed", error);
+    }
+  };
   window.resetView = () => {
     if (lastBox) {
       userMoved = false;
