@@ -21046,8 +21046,12 @@ void main() {
     const box = new Box3().setFromObject(model);
     resize();
     fit(box);
+    requestAnimationFrame(() => {
+      resize();
+      fit(box);
+      userMovedCamera = false;
+    });
     hideOverlay();
-    hidePoster();
     hidePoster();
     const size = box.getSize(new Vector3());
     showStatus(name + " \xB7 " + triangles + " \u4E2A\u4E09\u89D2\u9762 \xB7 " + Math.round(performance.now() - started) + " \u6BEB\u79D2 \xB7 \u5C3A\u5BF8 " + Math.round(size.x) + "\xD7" + Math.round(size.y) + "\xD7" + Math.round(size.z));
@@ -21707,6 +21711,26 @@ void main() {
   renderer.domElement.addEventListener("touchmove", (event) => {
     if (event.touches.length >= 2) touchLog.moves2++;
   }, { passive: true });
+  var userMovedCamera = false;
+  controls.addEventListener("start", () => {
+    userMovedCamera = true;
+  });
+  if (typeof ResizeObserver !== "undefined") {
+    const stage = document.getElementById("stage");
+    if (stage) {
+      let firstSize = null;
+      const observer = new ResizeObserver(() => {
+        const width = stage.clientWidth;
+        const height = stage.clientHeight;
+        if (width === 0 || height === 0) return;
+        resize();
+        const size = width + "x" + height;
+        if (firstSize === null) firstSize = size;
+        if (lastBox && !userMovedCamera) fit(lastBox);
+      });
+      observer.observe(stage);
+    }
+  }
   window.__debugState = () => ({
     camera: camera.position.toArray().map((v) => Math.round(v * 1e3) / 1e3),
     status: (document.getElementById("hint") || {}).textContent || "",
