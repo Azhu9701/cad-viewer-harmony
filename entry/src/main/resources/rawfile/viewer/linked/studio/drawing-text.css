@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.kt-sheet .kdt-info { display:block; margin:8px 0 12px; padding:10px 12px; color:var(--text,#142239); background:var(--selected,#e7edff); border-radius:10px; overflow-wrap:anywhere; }
+.kt-sheet .kdt-list { max-height:38dvh; overflow:auto; overscroll-behavior:contain; }
+.kt-sheet .kdt-list .kt-row { overflow-wrap:anywhere; white-space:normal; width:100%; min-height:44px; }
+.kt-sheet .kdt-font-sample { font-size:22px; line-height:1.5; padding:12px; border:1px solid var(--line,#d2deee); border-radius:10px; color:var(--text,#152233); overflow-wrap:anywhere; }
+.kd-editor .kd-board .kdt-region { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:none; z-index:3; cursor:crosshair; }
+.kd-editor[data-kdt-active] .kd-step { display:none; }
+.kd-editor .kdt-toolbar {
+  position:absolute; z-index:4; left:8px; right:8px; bottom:8px; margin-inline:auto; max-width:540px;
+  display:grid; grid-template-columns:repeat(4,1fr); gap:5px; background:var(--panel,#fff);
+  color:var(--text,#142239); border:1px solid var(--line,#d2deee); padding:6px; border-radius:12px;
+}
+.kd-editor .kdt-toolbar span { grid-column:1/-1; font-size:13px; text-align:center; }
+.kd-editor .kdt-toolbar button { min-height:44px; padding:4px; }
+.kd-editor .kdt-toolbar .kt-solid { color:var(--on-primary,#fff); background:var(--primary,#2054ed); }
+@media (max-height:480px) { .kd-editor .kdt-toolbar { grid-template-columns:1fr repeat(4,auto); } .kd-editor .kdt-toolbar span { grid-column:auto; align-self:center; } }

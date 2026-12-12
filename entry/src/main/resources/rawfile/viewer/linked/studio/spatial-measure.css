@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#kml .ksm-target { color:var(--kml-fg); font-size:14px; border-left:3px solid var(--kml-blue); padding:9px 11px; background:var(--selected,var(--kml-base)); border-radius:7px; overflow-wrap:anywhere }
+#kml .ksm-target strong { display:block; font-weight:600; margin:0 0 3px }
+#kml .ksm-target small { font-size:12px }

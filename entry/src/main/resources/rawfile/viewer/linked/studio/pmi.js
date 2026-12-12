@@ -77,7 +77,7 @@
     if ((bytes?.byteLength??bytes?.length??0)>64*1024*1024) {result.warnings.push('STEP 超过 64 MiB，未读取制造信息');return result;}
     const source=typeof bytes==='string'?bytes:new TextDecoder().decode(bytes);
     const rows=new Map(), cache=new Map(), candidates=[], links=[], units=[], contexts=[];
-    let data=false,transformed=false;
+    let data=false,transformed=false; const transforms=[];
     const likely=kindRE.test(source);
     records(source,row=>{
       if (/^FILE_SCHEMA\s*\(/i.test(row)) result.schema=row.match(/'([^']+)'/)?.[1]||'';
@@ -92,7 +92,7 @@
       if (/^(?:GEOMETRIC_ITEM_SPECIFIC_USAGE|ITEM_IDENTIFIED_REPRESENTATION_USAGE|DRAUGHTING_MODEL_ITEM_ASSOCIATION|DIMENSIONAL_CHARACTERISTIC_REPRESENTATION|PLUS_MINUS_TOLERANCE|SHAPE_ASPECT_RELATIONSHIP|PROPERTY_DEFINITION|SHAPE_DEFINITION_REPRESENTATION)\b/i.test(body)) links.push(id);
       if (/\bGLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(/i.test(body)) contexts.push(id);
       if (/\b(?:SI_UNIT|CONVERSION_BASED_UNIT)\s*\(/i.test(body)) units.push(id);
-      if (/^(?:MAPPED_ITEM\b|REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION\b)|^\(.*?\bREPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION\s*\(/is.test(body)) transformed=true;
+      if (/^(?:MAPPED_ITEM\b|REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION\b)|^\(.*?\bREPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION\s*\(/is.test(body)) {transformed=true;transforms.push(id);}
     });
     if (result.schema && !/AUTOMOTIVE_DESIGN|AP214|AP242|MANAGED_MODEL_BASED_3D_ENGINEERING/i.test(result.schema)) {
       result.warnings.push('当前仅提取 AP214 与 AP242 的显式制造信息'); return result;
@@ -190,19 +190,103 @@
       }
       return globalScale;
     }
+    // Representation coordinates become millimetres before the placement change.
+    // AXIS2_PLACEMENT_3D defines an orthonormal frame, not an arbitrary affine matrix.
+    const sub=(a,b)=>a.map((v,i)=>v-b[i]), dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+    const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+    const valid3=p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite);
+    function normalize(v) {
+      const len=valid3(v)?Math.hypot(...v):0;return len>1e-12?v.map(x=>x/len):null;
+    }
+    function direction(v,fallback) {
+      return v==='$'?fallback:normalize(args(ref(v),'DIRECTION')?.[1]);
+    }
+    function frame(origin,z,x,scale) {
+      const p=args(ref(origin),'CARTESIAN_POINT')?.[1];
+      if (!valid3(p) || !z || !x || !scale) return null;
+      const y=normalize(cross(z,x)); if (!y) return null;
+      return {p:p.map(t=>t*scale),axes:[cross(y,z),y,z]};
+    }
+    function placement(id,scale) {
+      const v=args(id,'AXIS2_PLACEMENT_3D'); if (!v) return null;
+      const z=direction(v[2],[0,0,1]);
+      return frame(v[1],z,direction(v[3],z && Math.abs(z[0])>.999999?[0,1,0]:[1,0,0]),scale);
+    }
+    function operator(id,scale) {
+      const raw=args(id,'CARTESIAN_TRANSFORMATION_OPERATOR_3D');
+      if (!raw || row(id).has('CARTESIAN_TRANSFORMATION_OPERATOR_3DNON_UNIFORM')) return null;
+      const common=args(id,'CARTESIAN_TRANSFORMATION_OPERATOR');
+      const [a,b,origin,s,z]=common?[...common.slice(-4),raw[0]]:raw.slice(-5);
+      const factor=s==='$'?1:s; if (!Number.isFinite(factor) || factor<=0) return null;
+      const xAxis=direction(a,[1,0,0]), yAxis=direction(b,null);
+      const zAxis=direction(z,xAxis&&yAxis?normalize(cross(xAxis,yAxis)):[0,0,1]);
+      const result=frame(origin,zAxis,xAxis,scale);
+      if (!result || (b!=='$' && (!yAxis || dot(result.axes[1],yAxis)<1-1e-7))) return null;
+      return {...result,factor};
+    }
+    const parents=new Map(), owners=new Map(), processed=new Set();
+    let unresolved=false;
+    if (transformed) {
+      for (const [id,body] of rows) {
+        if (!/^(?:[A-Z_0-9]*REPRESENTATION|DRAUGHTING_MODEL)\s*\(/i.test(body)) continue;
+        const representation=[...row(id).values()][0];
+        for (const item of refs([representation?.[1]])) add(owners,item,id);
+      }
+      function link(id,source,target,from,to,chain) {
+        if (!source || !target || !rows.has(source) || !rows.has(target) || !from || !to) {unresolved=true;return;}
+        add(parents,source,{target,chain:[id,...chain],move(point) {
+          const local=from.axes.map(axis=>dot(sub(point,from.p),axis));
+          return to.p.map((v,i)=>v+(to.factor||1)*dot(local,to.axes.map(axis=>axis[i])));
+        }});
+        processed.add(target);processed.add(source);
+      }
+      for (const id of transforms) {
+        const map=args(id,'MAPPED_ITEM');
+        if (map) {
+          const sourceMap=ref(map[1]), r=args(sourceMap,'REPRESENTATION_MAP'), source=ref(r?.[1]);
+          const containers=owners.get(id)||[];
+          if (!containers.length) unresolved=true;
+          for (const target of containers) {
+            const origin=ref(r?.[0]), op=ref(map[2]);
+            link(id,source,target,placement(origin,representationScale(source)),operator(op,representationScale(target)),[sourceMap,origin,op]);
+          }
+          continue;
+        }
+        const transform=args(id,'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION');
+        const relation=args(id,'REPRESENTATION_RELATIONSHIP')||transform;
+        const source=ref(relation?.[2]),target=ref(relation?.[3]),tr=ref(transform?.at(-1));
+        const t=args(tr,'ITEM_DEFINED_TRANSFORMATION'),a=ref(t?.[2]),b=ref(t?.[3]);
+        link(id,source,target,placement(a,representationScale(source)),placement(b,representationScale(target)),[tr,a,b]);
+      }
+    }
+    function occurrences(rep,point,chain=[],seen=new Set()) {
+      if (!transformed) return [{point,chain}];
+      if (unresolved || !processed.has(rep) || seen.has(rep) || seen.size>=24) return [];
+      const list=parents.get(rep); if (!list) return [{point,chain}];
+      const found=[];
+      for (const p of list) {
+        const moved=p.move(point); if (!valid3(moved)) continue;
+        const next=occurrences(p.target,moved,[...chain,...p.chain,p.target],new Set([...seen,rep]));
+        for (const hit of next) {found.push(hit); if(found.length>=32) return found;}
+      }
+      return found;
+    }
+    function attach(item,rep,g,fields) {
+      const scale=representationScale(rep); if(!scale || !g || item.anchors.length>=32) return;
+      for (const occurrence of occurrences(rep,g.point.map(x=>x*scale))) {
+        if (item.anchors.length>=32 || !valid3(occurrence.point)) break;
+        const chain=[...g.chain,...occurrence.chain];
+        item.sources.push(...chain);
+        item.anchors.push({...fields,chain,point:occurrence.point,instance:occurrence.chain});
+      }
+    }
     function locate(item,aspect,seen=new Set()) {
       if(!aspect || seen.has(aspect) || seen.size>48) return;
       seen.add(aspect);
       const links=association.get(aspect)||[];
       for (const link of links) {
         item.sources.push(aspect,link.id,link.rep,link.target);
-        if (transformed || item.anchors.length>=32) continue;
-        const factor=representationScale(link.rep), g=geometry(link.target);
-        if (!factor || !g) continue;
-        const point=g.point.map(n=>n*factor);
-        if (!point.every(Number.isFinite)) continue;
-        item.sources.push(...g.chain);
-        item.anchors.push({aspect,target:link.target,chain:g.chain,point});
+        attach(item,link.rep,geometry(link.target),{aspect,target:link.target});
       }
       const composite=row(aspect).has('COMPOSITE_SHAPE_ASPECT') || row(aspect).has('COMPOSITE_GROUP_SHAPE_ASPECT');
       if (composite && !links.length) for (const link of related.get(aspect)||[]) {
@@ -256,10 +340,8 @@
         if (text.includes('\ufffd')) {skipped++;continue;}
         item.kind='annotation';item.text=text;
         const g=geometry(id);
-        if (g && globalScale && !transformed) {
-          item.anchors.push({target:ref(v[2]),chain:g.chain,point:g.point.map(n=>n*globalScale)});
-          item.sources.push(...g.chain);
-        }
+        if (!transformed) attach(item,null,g,{target:ref(v[2])});
+        else for (const rep of owners.get(id)||[]) attach(item,rep,g,{target:ref(v[2])});
       }
       for (const aspect of aspects) { item.sources.push(aspect); locate(item,aspect); }
       if (!item.anchors.length) locate(item,id);
@@ -268,7 +350,7 @@
       result.items.push(item);
     }
     if (skipped) result.warnings.push(`已略过 ${skipped} 条结构残缺或文字解码不完整的记录`);
-    if (result.items.length && transformed) result.warnings.push('模型含实例变换，未确认装配坐标，仅展示源记录');
+    if (transformed && result.items.some(item=>!item.point)) result.warnings.push('部分实例的装配变换或单位不明确，相关标注仅展示来源');
     else if (result.items.some(item=>!item.point)) result.warnings.push('部分标注缺少可确认的三维几何关联或坐标单位，仅展示源记录');
     return result;
   }

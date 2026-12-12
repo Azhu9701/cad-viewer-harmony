@@ -307,6 +307,7 @@
   const here=s=>s.marks.filter(m=>m.layout===s.v.layout);
   function refresh(s) {
     s.marks=materialize(s.state); s.assets=new Map(s.state.assets.map(a=>[a.id,a]));
+    for (const [k,url] of s.urls) if (!s.assets.has(k)) { URL.revokeObjectURL(url);s.urls.delete(k);s.photos.delete(k); }
     const valid=new Set(here(s).map(m=>m.id));
     s.selected=new Set([...s.selected].filter(k=>valid.has(k)));
     update(s); invalidate(s);
@@ -323,7 +324,7 @@
   }
   function setTool(s,tool,pending=null) {
     if (s.recording) return F.toast("请先停止录音");
-    s.tool=tool; s.pending=pending; s.drag=null;
+    s.tool=tool; s.pending=pending; s.pendingNote=""; s.notesOnly=false; s.drag=null;
     if (tool!=="select") s.selected.clear();
     update(s); invalidate(s);
   }
@@ -362,6 +363,8 @@
       player.controls=true; player.alt=a.name; player.src=assetUrl(s,a);
       player.onerror=()=>{ if(panel.dialog.open) F.toast("设备无法预览该格式，可以另存原附件"); };
       body.append(player,U.row("另存原附件",a.name,()=>F.save(a.name,fromBase64(a.data))));
+      if(a.kind==="photo") body.append(U.bar(U.button("添加水印",async()=>{panel.close();await watermark(s,a);}),
+        U.button("照片对比",()=>comparePhotos(s,a.id))));
       panel.dialog.addEventListener("close",()=>{player.pause?.();player.removeAttribute("src");});
     }
     const note=ms.length===1 ? U.field(body,"内容或备注",m.note,"textarea") : null;
@@ -393,30 +396,249 @@
       panel.close();
     },true)));
   }
+  // Render into a fresh canvas so the photo and its EXIF metadata are never modified.
+  async function photoImage(asset) {
+    const img=new Image(), url=URL.createObjectURL(new Blob([fromBase64(asset.data)],{type:asset.mime}));
+    try {
+      await new Promise((resolve,reject)=>{
+        img.onload=resolve;img.onerror=()=>reject(Error("照片解码失败，请选择有效的 JPEG、PNG 或 WebP。"));img.src=url;
+      });
+      check(img.naturalWidth && img.naturalHeight && img.naturalWidth*img.naturalHeight<=50000000,"照片过大，请先缩小至 5000 万像素以内");
+      return img;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function localTime() {
+    const d=new Date(), two=n=>String(n).padStart(2,"0");
+    return `${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  }
+  async function photoBytes(canvas) {
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.94));
+    check(blob?.type==="image/jpeg","无法生成 JPEG，请检查图片大小或设备内存");
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  const watermarkFields=[["project","工程"],["location","位置"],["number","编号"],["time","时间"],["caption","说明"]];
+  function drawStamp(canvas,img,values,anchor) {
+    const factor=Math.min(1,3200/Math.max(img.naturalWidth,img.naturalHeight));
+    const w=canvas.width=Math.max(1,Math.round(img.naturalWidth*factor));
+    const h=canvas.height=Math.max(1,Math.round(img.naturalHeight*factor));
+    const c=canvas.getContext("2d");c.fillStyle="white";c.fillRect(0,0,w,h);c.drawImage(img,0,0,w,h);
+    const labels=watermarkFields.filter(([key])=>values[key]).map(([key,label])=>label+"  "+values[key]);
+    if(!labels.length) return false;
+    const gap=Math.max(2,Math.round(Math.min(w,h)*.025));
+    let font=Math.max(10,Math.round(Math.min(w,h)*.042)), rows=[], width=0;
+    while (font>=6) {
+      c.font=`600 ${font}px sans-serif`;rows=[];width=0;
+      for (const label of labels) {
+        let row="";
+        for(const ch of label) {
+          if (row && c.measureText(row+ch).width>w-4*gap) {rows.push(row);row="";}
+          row+=ch;
+        }
+        rows.push(row);
+      }
+      width=Math.max(...rows.map(row=>c.measureText(row).width));
+      if (rows.length*font*1.4<h*.56 && width+4*gap<=w) break;
+      font-=Math.max(1,Math.floor(font*.12));
+    }
+    if (font<6) return false;
+    const boxWidth=Math.ceil(width+2*gap), boxHeight=Math.ceil(rows.length*font*1.4+2*gap);
+    const x=anchor.endsWith("right")?w-gap-boxWidth:gap, y=anchor.startsWith("top")?gap:h-gap-boxHeight;
+    c.fillStyle="rgba(6,20,43,0.79)";c.fillRect(x,y,boxWidth,boxHeight);
+    c.fillStyle="#64bbff";c.fillRect(x,y,Math.max(2,font*.13),boxHeight);
+    c.fillStyle="#fff";c.textBaseline="middle";
+    rows.forEach((line,i)=>c.fillText(line,x+gap,y+gap+(i+.5)*font*1.4));
+    return true;
+  }
+  function mediaChoice(host,label,values) {
+    const row=U.el("label",label), select=U.el("select");
+    for(const [key,name] of values){const o=U.el("option",name);o.value=key;select.append(o);}
+    row.append(select);host.append(row);return select;
+  }
+  async function watermark(s,source) {
+    const image=await photoImage(source);if(s && s!==active) return;
+    const pane=U.sheet("编辑照片水印"), canvas=U.el("canvas","","km-photo-preview"), grid=U.el("div","","km-photo-grid");
+    pane.dialog.classList.add("km-photo-sheet");canvas.setAttribute("aria-label","水印照片预览");
+    const hint=U.el("p","","km-photo-hint");hint.setAttribute("role","status");
+    const fields={};
+    for(const [key,label] of watermarkFields) {
+      const input=fields[key]=U.field(grid,label,key==="time"?localTime():"",key==="caption"?"textarea":"text");
+      input.maxLength=key==="caption"?240:80;input.autocomplete="off";
+      input.placeholder=key==="location"?"自填，不读取定位":"选填";
+    }
+    const anchor=mediaChoice(grid,"水印位置",[["bottom-left","左下"],["bottom-right","右下"],["top-left","左上"],["top-right","右上"]]);
+    function values() {return Object.fromEntries(watermarkFields.map(([key])=>[key,fields[key].value.trim().replace(/[\r\n]+/g," ")]));}
+    function preview() {
+      const valid=drawStamp(canvas,image,values(),anchor.value);
+      hint.textContent=valid?"仅生成带水印的 JPEG 副本。位置由你填写，不读取坐标。":"请填写至少一项。若照片太小或文字过长，请更换照片或缩短内容。";
+      return valid;
+    }
+    const name=cleanName(source.name.replace(/[.][^.]+$/,"")+"-水印.jpg");
+    async function makeCopy() {check(preview(),hint.textContent);return photoBytes(canvas);}
+    const bar=U.bar(U.button("取消",pane.close),U.button("保存水印照片",async()=>{
+      const bytes=await makeCopy();if (pane.dialog.open) await F.save(name,bytes);
+    },!s));
+    if (s) bar.append(U.button("点图放置",async()=>{
+      const meta=values(), bytes=await makeCopy();if (active!==s || !pane.dialog.open) return;
+      const a=attachment("photo",name,bytes);
+      setTool(s,"photo",a);
+      if(s.pending===a) s.pendingNote=watermarkFields.map(([key])=>meta[key]).filter(Boolean).join(" · ");
+      pane.close();
+    },true));
+    grid.oninput=preview;grid.onchange=preview;
+    pane.body.append(canvas,hint,grid,bar);preview();
+    pane.dialog.addEventListener("close",()=>{canvas.width=canvas.height=0;},{once:true});
+  }
+  function stampMenu(s) {
+    if (s?.recording) return F.toast("请先停止录音");
+    const pane=U.sheet("水印相机");
+    const start=async file=>{
+      if(!file || !pane.dialog.open) return;
+      const a=attachment("photo",file.name,file.bytes);pane.close();await watermark(s,a);
+    };
+    if(F.capture) pane.body.append(U.row("拍摄照片","使用系统相机，不需要位置权限",async()=>start(await F.capture())));
+    pane.body.append(U.row("选择本机照片","添加工程、位置、编号、时间和说明",async()=>start(await F.pick(media.photo))));
+    if(s) {
+      const current=selected(s).find(m=>m.kind==="photo");
+      if(current) pane.body.append(U.row("使用选中照片",current.note,()=>{pane.close();return watermark(s,s.assets.get(current.asset));}));
+    }
+    pane.body.append(U.bar(U.button("取消",pane.close)));
+  }
+  function comparePhotos(s,first) {
+    const pane=U.sheet("照片对比"), body=pane.body, box=U.el("div","","km-photo-grid");
+    pane.dialog.classList.add("km-photo-sheet");
+    const candidates=[...selected(s),...s.marks].filter(m=>m.kind==="photo");
+    const list=[...new Set([first,...candidates.map(m=>m.asset)].filter(Boolean))].map(id=>s.assets.get(id));
+    const slots=[null,null], choices=[], renders=[0,0];
+    const c=U.el("canvas","","km-photo-preview");c.setAttribute("aria-label","两张照片对比预览");
+    const hint=U.el("p","请选择两张照片。照片只在本机使用。","km-photo-hint");
+    const mode=mediaChoice(body,"显示方式",[["pair","并排查看"],["wipe","滑动对比"]]);
+    const slider=U.field(body,"对比分界",50,"range");slider.min=0;slider.max=100;slider.step=1;
+    const save=U.button("保存对比图",async()=>{
+      check(slots.every(Boolean),"请先选好两张照片");await F.save("照片对比.jpg",await photoBytes(c));
+    },true);
+    function draw() {
+      const wipe=mode.value==="wipe";slider.parentElement.hidden=!wipe;
+      c.hidden=save.disabled=!slots.every(Boolean);if(c.hidden) return;
+      const w=c.width=1920, h=c.height=wipe?1280:960;
+      const ctx=c.getContext("2d");ctx.fillStyle="#10192c";ctx.fillRect(0,0,w,h);
+      const split=wipe?Math.round(w*Number(slider.value)/100):w/2;
+      slots.forEach((slot,i)=>{
+        const {img}=slot, width=wipe?w:w/2, left=wipe?0:i*w/2;
+        const factor=Math.min((h-68)/img.naturalHeight,width/img.naturalWidth);
+        const dx=img.naturalWidth*factor,dy=img.naturalHeight*factor;
+        ctx.save();ctx.beginPath();ctx.rect(i?split:0,0,i?w-split:split,h-68);ctx.clip();
+        ctx.drawImage(img,left+(width-dx)/2,(h-68-dy)/2,dx,dy);ctx.restore();
+        ctx.fillStyle="white";ctx.font="32px sans-serif";ctx.fillText((i?"右 · ":"左 · ")+slot.a.name,24+i*w/2,h-22,w/2-48);
+      });
+      ctx.fillStyle="#70aaff";ctx.fillRect(split-2,0,4,h-68);
+      hint.textContent=wipe?"拖动滑块检查两张照片的差异。按图像中心对齐，未做现场坐标配准。":"两张照片按原比例并排显示。";
+    }
+    async function assign(i,a) {
+      const ticket=++renders[i];
+      if (!a) {slots[i]=null;draw();return;}
+      const img=await photoImage(a);if (!pane.dialog.open || renders[i]!==ticket) return;
+      slots[i]={a,img};choices[i].value=a.id;draw();
+    }
+    for (const i of [0,1]) {
+      const side=i?"右":"左", cell=U.el("div");
+      const select=mediaChoice(cell,side+"图",[["","选择已有照片"],...list.map((a,j)=>[a.id,`${j+1}. ${a.name}`])]);
+      choices.push(select);
+      select.onchange=()=>assign(i,list.find(a=>a.id===select.value)).catch(U.report);
+      cell.append(U.button("本机选择"+side+"图",async()=>{
+        const f=await F.pick(media.photo);if (!f || !pane.dialog.open) return;
+        const a=attachment("photo",f.name,f.bytes);list.push(a);
+        for(const choice of choices) {const option=U.el("option",`${list.length}. ${a.name}`);option.value=a.id;choice.append(option);}
+        await assign(i,a);
+      }));
+      box.append(cell);
+    }
+    mode.onchange=draw;slider.oninput=draw;body.prepend(box,c,hint);
+    body.append(U.bar(U.button("交换左右",()=>{
+      check(slots.every(Boolean),"请先选好两张照片");slots.reverse();slots.forEach((v,i)=>choices[i].value=v.a.id);draw();
+    }),save));
+    pane.dialog.addEventListener("close",()=>{c.width=c.height=0;},{once:true});
+    draw();for(const i of [0,1]) if(list[i]) assign(i,list[i]).catch(U.report);
+  }
+
+  function locate(s,m) {
+    if (s.v.layout!==m.layout) {
+      layout(s,m.layout);s.root.querySelector(".km-view select").value=m.layout;fit(s);
+    }
+    setTool(s,"select");s.selected=new Set([m.id]);s.v.center=[...m.points[0]];
+    update(s);invalidate(s,true);
+    if(m.hidden) F.toast("已定位到隐藏批注。点显示可重新显示。");
+  }
+  function attachmentPanel(s) {
+    const pane=U.sheet("附件管理"), {body}=pane;
+    const sizes=a=>`${(a.data.length*3/4/1024).toFixed(1)} KiB`;
+    const marks=new Map();
+    for(const m of s.marks) if (m.asset) {
+      if(!marks.has(m.asset)) marks.set(m.asset,[]);marks.get(m.asset).push(m);
+    }
+    body.append(U.el("p",`当前使用 ${marks.size} 份，历史保留 ${s.state.assets.length-marks.size} 份。导出审阅默认保留历史附件。`));
+    if (clipboard) {
+      body.append(U.el("strong",`剪贴板 · ${clipboard.marks.length} 项批注，${clipboard.assets.length} 份附件`));
+      body.append(U.bar(U.button("连同附件粘贴",()=>{setTool(s,"paste");pane.close();}),
+        U.button("仅粘贴说明",()=>{setTool(s,"paste");s.notesOnly=true;pane.close();}),
+        U.button("清空剪贴板",()=>{clipboard=null;setTool(s,"select");pane.close();})));
+    }
+    if (s.state.assets.length) body.append(U.row("另存当前审阅副本","仅含当前批注和引用附件，不包含已删除批注、旧附件和重做历史。保留当前隐藏批注。",async()=>{
+      const current=edit(blank(),"当前批注快照",s.marks,[],s.state.assets);
+      await F.save(s.name.replace(/[.][^.]+$/,"")+"-当前"+suffix,encode(s.doc,s.name,current,s.v.layout));
+    }));
+    for (const a of s.state.assets) {
+      const used=marks.get(a.id)||[];
+      const section=U.el("section","","km-asset-row");
+      section.append(U.el("strong",a.name),U.el("p",`${labels[a.kind]} · ${sizes(a)} · ${used.length?`当前 ${used.length} 项引用`:"仅在历史中"}`));
+      const actions=U.bar(U.button("另存附件",()=>F.save(a.name,fromBase64(a.data))));
+      if (a.kind==="photo") actions.append(U.button("照片对比",()=>comparePhotos(s,a.id)));
+      section.append(actions);
+      for (const m of used) section.append(U.row("定位批注",`${m.layout} · ${m.category} · ${m.note}`,()=>{locate(s,m);pane.close();}));
+      body.append(section);
+    }
+  }
+
   function browser(s) {
-    const panel=U.sheet("批注与分类"), list=here(s), old=new Set(s.selected);
-    if (!list.length) { panel.body.append(U.el("p","当前布局暂无批注，选择上方工具后在图中放置。")); return; }
-    const render=()=>{
-      panel.body.replaceChildren(U.bar(U.button("全选",()=>{s.selected=new Set(list.map(m=>m.id));render();}),U.button("清空选择",()=>{s.selected.clear();render();}),
-        U.button(`返回画布 · 已选 ${s.selected.size}`,()=>panel.close(),true)));
+    const panel=U.sheet("批注与分类"), old=new Set(s.selected);
+    const query=U.field(panel.body,"检索批注","","search");
+    query.placeholder="输入备注、分类、附件名或布局";
+    const scope=mediaChoice(panel.body,"检索范围",[["current","当前布局"],["all","全部布局"]]);
+    const result=U.el("div","","km-results");panel.body.append(result);
+    const normalize=text=>String(text||"").normalize("NFKC").toLocaleLowerCase();
+    function render() {
+      const terms=normalize(query.value).trim().split(/\s+/).filter(Boolean);
+      const source=scope.value==="all"?s.marks:here(s);
+      const list=source.filter(m=>{
+        const content=normalize([labels[m.kind],m.note,m.category,m.layout,s.assets.get(m.asset)?.name].join(" "));
+        return terms.every(t=>content.includes(t));
+      });
+      const local=list.filter(m=>m.layout===s.v.layout);
+      result.replaceChildren(U.el("p",`匹配 ${list.length} / ${source.length} 项`),
+        U.bar(U.button("全选",()=>{s.selected=new Set(local.map(m=>m.id));render();}),U.button("清空选择",()=>{s.selected.clear();render();}),
+          U.button(`返回画布 · 已选 ${s.selected.size}`,()=>panel.close(),true)));
+      if (scope.value==="all") result.append(U.el("p","批量操作仅作用于当前布局的匹配项。定位可跳转到其他布局。"));
+      if (!list.length) result.append(U.el("p",source.length?"没有匹配的批注。":"暂无批注，可切换检索范围或回到画布添加。"));
       const groups=new Map();
       for (const m of list) {if (!groups.has(m.category)) groups.set(m.category,[]);groups.get(m.category).push(m);}
       for (const [category,ms] of groups) {
-        const show=ms.some(m=>m.hidden);
-        const name=U.el("strong",`${category} · ${ms.length}`);
-        panel.body.append(name,U.bar(U.button("选择本类",()=>{s.selected=new Set(ms.map(m=>m.id));render();}),
-          U.button(show?"显示本类":"隐藏本类",()=>{change(s,show?"显示分类":"隐藏分类",ms.map(m=>({...m,hidden:!show})));panel.close();})));
+        const editable=ms.filter(m=>m.layout===s.v.layout),show=editable.some(m=>m.hidden);
+        result.append(U.el("strong",`${category} · ${ms.length}`));
+        if(editable.length) result.append(U.bar(U.button("选择本类",()=>{s.selected=new Set(editable.map(m=>m.id));render();}),
+          U.button(show?"显示本类":"隐藏本类",()=>{change(s,show?"显示分类":"隐藏分类",editable.map(m=>({...m,hidden:!show})));panel.close();})));
         for (const m of ms) {
           const line=U.el("div","","km-mark-row"), label=U.el("label"), ch=U.el("input"); ch.type="checkbox";ch.checked=s.selected.has(m.id);
+          ch.disabled=m.layout!==s.v.layout;
           ch.onchange=()=>{ if(ch.checked) s.selected.add(m.id); else s.selected.delete(m.id); render(); };
-          label.append(ch,U.el("span",`${m.hidden?"已隐藏 · ":""}${labels[m.kind]} ${m.note||""}`));
-          line.append(label,U.button("查看",()=>{s.selected=new Set([m.id]);s.v.center=[...m.points[0]];invalidate(s,true);panel.close();properties(s);}));
-          panel.body.append(line);
+          const file=s.assets.get(m.asset)?.name;
+          const detail=[m.hidden?"已隐藏":"",labels[m.kind],m.note,file===m.note?"":file,scope.value==="all"?m.layout:""].filter(Boolean).join(" · ");
+          label.append(ch,U.el("span",detail));
+          line.append(label,U.button("定位",()=>{locate(s,m);panel.close();}),U.button("查看",()=>{locate(s,m);panel.close();properties(s);}));
+          result.append(line);
         }
       }
       update(s);invalidate(s);
-    };
-    setTool(s,"select");s.selected=old;render();
+    }
+    query.oninput=scope.onchange=render;setTool(s,"select");s.selected=old;render();
   }
   function history(s) {
     const panel=U.sheet("修改历史");
@@ -434,9 +656,24 @@
   }
   function paste(s,point) {
     if (!clipboard) return;
-    const [x,y]=clipboard.marks[0].points[0];
-    const items=clipboard.marks.map(m=>({...moved(m,point[0]-x,point[1]-y),id:id(),layout:s.v.layout,hidden:false}));
-    change(s,"粘贴批注",items,[],clipboard.assets); s.selected=new Set(items.map(m=>m.id)); setTool(s,"select");
+    const [x,y]=clipboard.marks[0].points[0], known=new Map(s.state.assets.map(a=>[a.id,a]));
+    const mapped=new Map(), added=[];
+    if(!s.notesOnly) for(const a of clipboard.assets) {
+      // Imported packages have independent IDs. Never overwrite an older attachment on collision.
+      const same=[...known.values()].find(b=>b.kind===a.kind && b.name===a.name && b.data===a.data);
+      if(same) {mapped.set(a.id,same.id);continue;}
+      let key=a.id;while(known.has(key)) key=id();
+      const next={...a,id:key};known.set(key,next);added.push(next);mapped.set(a.id,key);
+    }
+    const items=clipboard.marks.map(m=>{
+      const item={...moved(m,point[0]-x,point[1]-y),id:id(),layout:s.v.layout,hidden:false};
+      if(m.asset) {
+        if (s.notesOnly) Object.assign(item,{kind:"text",asset:"",note:`[${labels[m.kind]}] ${m.note || labels[m.kind]}`.slice(0,4096)});
+        else item.asset=mapped.get(m.asset);
+      }
+      return item;
+    });
+    change(s,"粘贴批注",items,[],added); s.selected=new Set(items.map(m=>m.id)); setTool(s,"select");
   }
   function make(s,kind,points,note="") {
     return {...s.defaults,id:id(),kind,points,note,hidden:false,layout:s.v.layout,size:s.defaults.size||16/s.v.scale,asset:s.pending?.id||""};
@@ -461,7 +698,7 @@
     } else if (kind==="number") {
       const n=s.marks.reduce((max,m)=>m.kind==="number" && /^[0-9]{1,8}$/.test(m.note)?Math.max(max,+m.note):max,0);
       finish(String(n+1));
-    } else finish(a?.name||"");
+    } else finish(s.pendingNote || a?.name || "");
   }
   async function selectTool(s,tool) {
     if (s.recording) return F.toast("请先停止录音");
@@ -619,6 +856,7 @@
       if (tool==="paste") continue;
       const b=btn(label,()=>selectTool(s,tool));b.dataset.kmTool=tool;toolbar.append(b);
     }
+    toolbar.append(btn("水印",()=>stampMenu(s)),btn("对比",()=>comparePhotos(s)),btn("附件",()=>attachmentPanel(s)));
     if(F.capture) toolbar.append(btn("拍照",async()=>{
       if(s.recording)return F.toast("请先停止录音");
       const file=await F.capture();
@@ -669,7 +907,7 @@
     const next=compile(doc,state);
     if (D().getDocument()) {
       const ok=await new Promise(resolve=>{
-        const p=U.sheet("切换到审阅文件？");p.body.append(U.el("p","切换将关闭当前图纸。若有未保存修改，请先返回并另存。"),
+        const p=U.sheet("切换到审阅文件？");p.body.append(U.el("p","原图将在「多图切换」中保留，若有未保存修改，退出应用前请另存。"),
           U.bar(U.button("取消",p.close),U.button("切换图纸",()=>{resolve(true);p.close();},true)));
         p.dialog.addEventListener("close",()=>resolve(false),{once:true});
       });
@@ -680,6 +918,7 @@
   const api=window.KantuMarkup={open,back,load,encode,decode,compile,materialize,blank,edit,attachment,primitives};
   if (S) {
     S.pages.markup=api;
+    S.register("stamp","水印相机","在本机生成带工程信息的照片副本",()=>stampMenu(null),"home");
     S.register("markup","图纸批注","文字、云线、照片与录音，导出可继续编辑的审阅文件",open);
     S.register("markup-open","打开审阅文件","读取 .kantureview 图纸、修改历史和媒体附件",async()=>{
       const file=await F.pick([suffix.slice(1)]); if (file) await S.openFile(file);

@@ -24,7 +24,7 @@ from storage import Config, initialize, set_password  # noqa: E402
 def service():
     with tempfile.TemporaryDirectory(prefix="kantu-client-") as tmp:
         fixture = Path(tmp) / "viewer.html"
-        fixture.write_text("<!DOCTYPE html><html lang=zh><body></body></html>", encoding="utf-8")
+        fixture.write_text("<!DOCTYPE html><html lang=zh><meta charset=utf-8><body></body></html>", encoding="utf-8")
         cfg = Config(Path(tmp) / "data.db", port=0, allow_origins=("null",))
         initialize(cfg)
         accounts = {k: secrets.token_hex(16) for k in ("alice", "bob", "eve")}
@@ -67,8 +67,8 @@ class Client:
         for name in ("studio.css", "drawing.css", "cloud.css"):
             if (BUNDLE / name).is_file():
                 p.add_style_tag(path=BUNDLE / name)
-        for name in ("files.js", "studio.js", "dxf.js", "drawing.js", "cloud.js"):
-            p.add_script_tag(path=BUNDLE / name)
+        for name in ("files.js", "studio.js", "dxf.js", "drawing.js", "plot.js", "qr.js", "cloud-transfer.js", "cloud.js"):
+            p.add_script_tag(url=(BUNDLE / name).as_uri())
 
     @property
     def box(self):

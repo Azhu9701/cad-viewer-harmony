@@ -76,7 +76,7 @@
     const note=ui.el("p"), list=ui.el("div","","kh-list");
     const caption=`每图纸单位对应 ${options.ratio} ${unit}，面积按比例的平方换算。`;
     body.append(note,ui.el("p",caption+"各填充单独列示，不累加可能重叠的区域。"),list,
-      ui.el("p","按导入时的边界计量。编辑关联线或块后请核对原图。保留填充请用 DXF 原格式另存，兼容副本会省略填充。"));
+      ui.el("p","按导入时的边界计量。编辑关联线或块后请核对原图。保留填充请用 DXF 原格式另存，兼容副本可能改用轮廓或独立填充。"));
     const fmt=(n,approx)=> (approx?"≈ ":"")+n.toFixed(digits);
     const area=m=>fmt(m.area,m.approximate)+" "+m.areaUnit;
     const perim=(m,v)=>fmt(v,m.approximate||m.numericalLength)+" "+m.unit;

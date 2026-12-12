@@ -95,3 +95,25 @@ test('英寸坐标根据明确给出的 STEP 换算值映射到毫米',()=>{
   const pt=d.items[0].point; assert.ok(pt.every((x,i)=>Math.abs(x-[50.8,76.2,101.6][i])<1e-7));
   assert.equal(d.items[0].values[0].unit,'mm');
 });
+const axes3=[
+  "#801=CARTESIAN_POINT('',(1.,1.,0.)); #802=CARTESIAN_POINT('',(10.,20.,30.));",
+  "#803=DIRECTION('',(0.,0.,1.)); #804=DIRECTION('',(0.,1.,0.));",
+  "#805=AXIS2_PLACEMENT_3D('',#801,$,$); #806=AXIS2_PLACEMENT_3D('',#802,#803,#804);",
+  "#807=ITEM_DEFINED_TRANSFORMATION('','',#805,#806); #808=SHAPE_REPRESENTATION('',(#806),#30);",
+].join('');
+const linked="#809=(REPRESENTATION_RELATIONSHIP('','',#245,#808) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#807) SHAPE_REPRESENTATION_RELATIONSHIP());";
+test('AP242 装配平移及旋转，嵌套关系与重复实例',()=>{
+  const d=parse(doc(geometry+pmi+axes3+linked));
+  assert.deepEqual(d.items[0].point,[8,21,34]);assert.ok(d.items[0].sources.includes('#807'));
+  const outer="#810=SHAPE_REPRESENTATION('',(#806),#30);#811=REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION('','',#808,#810,#807);";
+  assert.deepEqual(parse(doc(geometry+pmi+axes3+linked+outer)).items[0].point,[-10,27,64]);
+  const map="#820=REPRESENTATION_MAP(#805,#245);#821=CARTESIAN_TRANSFORMATION_OPERATOR_3D('','',$,$,#802,2.,$);#822=MAPPED_ITEM('',#820,#821);#823=SHAPE_REPRESENTATION('',(#822),#30);";
+  const q=parse(doc(geometry+pmi+axes3+linked+map));
+  assert.deepEqual(q.items[0].anchors.map(x=>x.point),[[8,21,34],[12,24,38]]);
+});
+test('退化装配坐标、缺失转换、循环及单位错误不生成位置',()=>{
+  for(const scene of [axes3.replace('(0.,1.,0.)','(0.,0.,2.)')+linked,axes3+linked.replace('#807','#999'),
+    axes3+linked.replace('#245,#808','#245,#245'),axes3.replace('#806),#30);','#806),#830);')+linked+"#830=(GLOBAL_UNIT_ASSIGNED_CONTEXT((#831)));#831=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.FOOT.));"]) {
+    const d=parse(doc(geometry+pmi+scene)); assert.equal(d.items[0].point,null); assert.ok(d.warnings.length);
+  }
+});

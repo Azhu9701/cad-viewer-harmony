@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#kml .kma-block { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; overflow-wrap:anywhere }
+#kml .kma-map, #kml .kma-object { display:flex; gap:10px; align-items:center; justify-content:space-between; min-width:0 }
+#kml .kma-object { border-bottom:1px solid var(--kml-rule); padding:4px 0 }
+#kml .kma-object span { flex:1; overflow-wrap:anywhere }
+#kml .kma-object button { flex:none }
+#kml .kma-map span:last-child { text-align:right; color:var(--kml-muted); font-size:12px; font-variant-numeric:tabular-nums }
+#kml .kma-list { max-height:150px; overflow:auto; overscroll-behavior:contain }
+#kml .kma-list:has(:nth-child(4)) { padding-right:4px }
+#kml .kma-block+details { margin-top:5px }
+#kml nav:has([data-do=tab-appearance]) { display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin }
+#kml nav:has([data-do=tab-appearance])>button { padding:5px 12px; flex:none }
+@media (min-width:1080px) and (min-height:620px) {
+#kml nav:has([data-do=tab-appearance]) { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)) }
+#kml nav:has([data-do=tab-appearance])>button { padding:4px }
+}

@@ -27,8 +27,17 @@ form.onsubmit = async event => {
       return;
     }
     const data = await res.json();
-    output.textContent = `${data.name || "图纸"} · V${data.version} · ${data.allowDownload ? "可下载" : "仅查看说明"}`;
+    output.textContent = `${data.name || "图纸"} · V${data.version} · ${data.allowDownload ? "可下载" : data.preview ? "仅查看画面" : "仅查看说明"}`;
     if (data.maxUses) output.textContent += ` · 剩余 ${data.maxUses - data.uses} 次`;
+    if (data.preview?.type === "image/png") {
+      const bytes = Uint8Array.from(atob(data.preview.data), c => c.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], {type:"image/png"}));
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("aria-label", "受控预览画面");
+      canvas.width = image.width; canvas.height = image.height;
+      canvas.getContext("2d").drawImage(image, 0, 0);
+      image.close(); output.append(canvas);
+    }
     for (const c of data.comments || []) {
       const p = document.createElement("p");
       p.textContent = [c.text, ...c.replies].join(" / ");

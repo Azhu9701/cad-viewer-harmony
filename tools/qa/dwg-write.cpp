@@ -23,7 +23,11 @@ extern "C" int TestWrongGeometry(const char* path, const Dwg_Data* data) {
 }
 
 int main(int argc, char** argv) {
-  if (argc != 4) return 64;
+  if (argc != 4 && argc != 5) return 64;
+  const std::string version = argc == 5 ? argv[4] : "2000";
+  const auto write = version == "R13" ? drawing::DxfToDwgR13 :
+      version == "R14" ? drawing::DxfToDwgR14 : version == "2000" ? drawing::DxfToDwg : nullptr;
+  if (!write) return 64;
   const std::string mode = argv[1], input = argv[2], output = argv[3];
   std::string error;
   if (mode == "race") {
@@ -32,7 +36,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 6; ++i) {
       jobs.emplace_back([&] {
         std::string localError;
-        if (drawing::DxfToDwg(input, output, localError)) ++successes;
+        if (write(input, output, localError)) ++successes;
       });
     }
     for (auto& job : jobs) job.join();
@@ -46,7 +50,7 @@ int main(int argc, char** argv) {
     if (setrlimit(RLIMIT_FSIZE, &limit) != 0) return 65;
   }
   const bool ok = mode == "read" ? drawing::DwgToDxf(input, output, error) :
-                                   drawing::DxfToDwg(input, output, error);
+                                   write(input, output, error);
   if (!ok) std::cerr << error << "\n";
   return ok ? 0 : 1;
 }

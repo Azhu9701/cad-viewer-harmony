@@ -6,6 +6,7 @@ import { camera, cameraPicker } from '@kit.CameraKit';
 import { picker, fileIo, fileUri } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { convertToLines } from 'libcadconvert.so';
+import { recognizeDrawing } from './DrawingText';
 
 const LIMIT = 128 * 1024 * 1024;
 const CHUNK = 96 * 1024;
@@ -16,6 +17,7 @@ type Reply = (request: number, name: string, size: number, error: string) => voi
 export class StudioFiles {
   visible: boolean = false;
   private active: number = 0;
+  private batch: Picked[] = [];
   private input: fileIo.File | null = null;
   private upload: fileIo.File | null = null;
   private source: Picked | null = null;
@@ -48,6 +50,7 @@ export class StudioFiles {
   remember(path: string, name: string): void { this.source = { path, name }; }
 
   release(): void {
+    this.batch = [];
     if (this.input) { fileIo.closeSync(this.input); this.input = null; }
     if (this.upload) { fileIo.closeSync(this.upload); this.upload = null; }
     for (let p of [this.cache, this.result]) {
@@ -57,10 +60,10 @@ export class StudioFiles {
     this.cache = ''; this.result = ''; this.count = 0; this.expected = 0;
   }
 
-  private readFile(id: number, item: Picked, done: Reply): void {
+  private readFile(id: number, item: Picked, done: Reply, stream: boolean = false): void {
     this.input = fileIo.openSync(item.path, fileIo.OpenMode.READ_ONLY);
     const total = fileIo.statSync(this.input.fd).size;
-    if (total > LIMIT) throw new Error('图纸过大，请分割成不超过 128 MiB 的文件');
+    if (!stream && total > LIMIT) throw new Error('图纸过大，请分割成不超过 128 MiB 的文件');
     this.count = 0; this.expected = total;
     done(id, item.name, total, '');
   }
@@ -70,9 +73,10 @@ export class StudioFiles {
     if (!Number.isSafeInteger(id) || id < 1 || this.pickerOpen) return '!busy';
     try {
       if (command === 'audio' && this.visible && !this.active) { this.audioWindow = Date.now() + 5000; return 'ok'; }
-      if (command === 'begin' && !this.active) {
+      if ((command === 'begin' || command === 'stream-begin') && !this.active) {
         const length = Number(payload);
-        if (!Number.isSafeInteger(length) || length < 0 || length > LIMIT) return '!size';
+        const maximum = command === 'stream-begin' ? 512 * 1024 * 1024 : LIMIT;
+        if (!Number.isSafeInteger(length) || length < 0 || length > maximum) return '!size';
         this.active = id; this.expected = length; this.count = 0;
         const uniquePath = context.cacheDir + '/drawing-' + util.generateRandomUUID(true);
         if (fileIo.accessSync(uniquePath)) throw new Error('缓存文件重名，请重试');
@@ -82,6 +86,19 @@ export class StudioFiles {
       }
       if (this.active !== id) return '!request';
       if (command === 'close') { this.release(); return 'ok'; }
+      if (command === 'range' && this.input) {
+        if (!/^[0-9]{1,16},[0-9]{1,6}$/.test(payload)) return '!invalid';
+        const params = payload.split(',');
+        const start = Number(params[0]);
+        const length = Number(params[1]);
+        if (!Number.isSafeInteger(start) || length < 1 || length > CHUNK || start > this.expected - length) return '!invalid';
+        if (fileIo.statSync(this.input.fd).size !== this.expected) throw new Error('原件大小发生变化');
+        const buffer = new ArrayBuffer(length);
+        if (fileIo.lseek(this.input.fd, start, fileIo.WhenceType.SEEK_SET) !== start) throw new Error('文件无法定位');
+        const n = fileIo.readSync(this.input.fd, buffer);
+        if (n <= 0) throw new Error('分块读取未完成');
+        return this.base64.encodeToStringSync(new Uint8Array(buffer, 0, n));
+      }
       if (command === 'read' && this.input) {
         const buffer = new ArrayBuffer(Math.min(CHUNK, this.expected - this.count));
         if (!buffer.byteLength) return '';
@@ -110,6 +127,33 @@ export class StudioFiles {
     this.pickerOpen = true;
     const selector = new picker.DocumentViewPicker(context);
     try {
+      if (action === 'batch-item') {
+        if (this.active !== id || !this.batch.length) throw new Error('尚未选择多份文件');
+        if (this.input) { fileIo.closeSync(this.input); this.input = null; }
+        const selected = this.batch.shift();
+        if (!selected) throw new Error('文件索引已经过期');
+        this.readFile(id, selected, done); return;
+      }
+      if (action === 'batch') {
+        if (this.active) throw new Error('请等待文件传输结束');
+        this.active = id;
+        const options = new picker.DocumentSelectOptions();
+        options.maxSelectNumber = 128;
+        const suffixes = value.split(',').filter((s: string) => /^[a-z0-9]{1,12}$/.test(s)).slice(0,64)
+          .map((s: string) => '.' + s);
+        if (suffixes.length) options.fileSuffixFilters = suffixes;
+        const uris = await selector.select(options);
+        if (!uris.length) { this.release(); done(id, '', 0, ''); return; }
+        if (uris.length > 128) throw new Error('一次最多导入 128 份文档');
+        let total: number = 0;
+        for (const uri of uris) {
+          const handle = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+          try { total += (await fileIo.stat(handle.fd)).size; } finally { await fileIo.close(handle); }
+          if (total > LIMIT) throw new Error('本机资料库每次最多导入 128 MiB');
+          this.batch.push({ path: uri, name: new fileUri.FileUri(uri).name });
+        }
+        done(id, 'batch', this.batch.length, ''); return;
+      }
       if (action === 'camera') {
         if (this.active) throw new Error('请等待文件读写结束');
         this.active = id;
@@ -120,7 +164,7 @@ export class StudioFiles {
         if (capture.resultCode !== 0 || !capture.resultUri) { this.release(); done(id, '', 0, ''); return; }
         this.readFile(id, { path: capture.resultUri, name: '现场照片.jpg' }, done); return;
       }
-      if (action === 'pick' || action === 'source') {
+      if (action === 'pick' || action === 'source' || action === 'stream') {
         if (this.active) throw new Error('请等待上次读写完成');
         this.active = id;
         if (action === 'source') {
@@ -134,16 +178,21 @@ export class StudioFiles {
         if (suffixes.length) options.fileSuffixFilters = suffixes;
         const selected = await selector.select(options);
         if (!selected.length) { this.release(); done(id, '', 0, ''); return; }
-        this.readFile(id, { path: selected[0], name: new fileUri.FileUri(selected[0]).name }, done);
+        this.readFile(id, { path: selected[0], name: new fileUri.FileUri(selected[0]).name }, done, action === 'stream');
         return;
       }
       if (!this.upload || this.count !== this.expected || this.active !== id) throw new Error('传输未完成');
       fileIo.closeSync(this.upload); this.upload = null;
-      if (action === 'dwg' || action === 'dxf') {
-        const target = action === 'dwg' ? 'dwg' : 'dxf';
+      if (action === 'dwg' || action === 'dwg-r13' || action === 'dwg-r14' || action === 'dxf') {
+        const target = action === 'dxf' ? 'dxf' : 'dwg';
         this.result = this.cache + '.' + target;
-        await convertToLines(this.cache, this.result, target === 'dwg' ? 'dxf-dwg' : 'dwg-dxf');
+        await convertToLines(this.cache, this.result, target === 'dwg' ? 'dxf-' + action : 'dwg-dxf');
         this.readFile(id, { name: 'drawing.' + target, path: this.result }, done); return;
+      }
+      if (action === 'ocr') {
+        this.result = this.cache + '.json';
+        await recognizeDrawing(this.cache, this.result);
+        this.readFile(id, { name: 'recognized.json', path: this.result }, done); return;
       }
       if (action === 'share') {
         const suffix = value.toLowerCase().match(/[.][a-z0-9]{1,15}$/);

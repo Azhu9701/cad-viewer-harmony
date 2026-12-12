@@ -2,6 +2,14 @@
 
 网页查看器使用 **Open CASCADE Technology 7.6.1** 读取 CAD 模型。应用自有代码由 Azhu9701 按 GPL-3.0-or-later 提供。第三方组件保留各自的版权、许可证和例外条款。分发应用时应一并提供本文引用的许可与通知。分发含导入器的程序时，还应在相同下载渠道提供与二进制相对应、可修改和重新构建的源码。
 
+## 0.1.51 模型交换与本机工具
+
+[扩展读取器源码](../tools/web-viewer/extended-mesh.js)与[构建脚本](../tools/web-viewer/build.mjs)使用相同锁文件中的 Three.js r170 和随附 MIT 许可。`npm --prefix tools/web-viewer run build` 还会生成 `linked/studio/extended-mesh.js`，`run check` 会比较全部三份产物。构建时为 FBX 加载器保留上轴、方向和单位信息，修正 ASCII 数值向量空格解析。依赖的原文件保持不变。
+
+- VRML 加载器包含 Chevrotain 9.0.1，遵循 [Apache License 2.0](../entry/src/main/resources/rawfile/viewer/linked/studio/Chevrotain.LICENSE)。
+- 压缩包和模型读取使用 fflate，见 [MIT 许可](../entry/src/main/resources/rawfile/viewer/linked/fflate.LICENSE)。
+- [IFC 与 3DM](../tools/cad-exchange/README.md)、[旧办公文件](kantu-office.md)和[压缩包](kantu-library.md)在用户电脑上运行。仓库只提供脚本和依赖说明，使用者按说明自行安装所需库。
+
 ## 0.1.50 新增组件
 
 - `linked/studio/mesh-kit.js` 与查看器共用锁定的 Three.js 及 MIT 许可。`npm --prefix tools/web-viewer run build` 使用 `mesh-kit.js` 源码重新生成，`run check` 同时验证两份产物。
@@ -17,7 +25,7 @@ npm --prefix tools/web-viewer ci --ignore-scripts
 npm --prefix tools/web-viewer run check
 ```
 
-修改[可编辑入口](../tools/web-viewer/viewer.js)后运行下列命令。构建只写[应用中的查看器脚本](../entry/src/main/resources/rawfile/viewer/viewer.js)，不生成网页、样式、样件或 CAD 导入器。`check` 在内存中打包并按字节比较，差异会导致非零退出，不会覆盖文件。
+修改[可编辑入口](../tools/web-viewer/viewer.js)后运行下列命令。构建会重写[查看器脚本](../entry/src/main/resources/rawfile/viewer/viewer.js)、网格交换脚本和扩展读取器。`check` 在内存中打包并按字节比较，差异会导致非零退出，不会覆盖文件。
 
 ```sh
 npm --prefix tools/web-viewer run build

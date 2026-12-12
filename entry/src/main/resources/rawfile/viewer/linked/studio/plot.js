@@ -71,13 +71,14 @@
       default: return [];
     }
   }
-  function prepare(doc, selection) {
+  function prepare(doc, selection, space=selection?null:"Model") {
     const layers = new Map((doc.layers || []).map(l => [l.name,l]));
     const marks=[]; let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity,skipped=0;
     const include=(a,b)=>{ x=Math.min(x,a); y=Math.min(y,b); X=Math.max(X,a); Y=Math.max(Y,b); };
-    for (const e of selection || doc.entities || []) {
+    const source=selection || (doc.entities || []).filter(e=>!space || (e.layout||"Model")===space);
+    for (const e of source) {
       const layer=layers.get(e.layer);
-      if (layer?.visible===false || e.visible===false || e.hidden) continue;
+      if (layer?.visible===false || layer?.frozen || e.visible===false || e.hidden) continue;
       if (!e.points?.length || !e.points.every(valid)) { skipped++; continue; }
       const stroke=color(e.color || layer?.color);
       const weight=Number(e.lineWidth || e.lineweight || 0);
@@ -96,15 +97,26 @@
       if (!path.length) { skipped++; continue; }
       for (const op of path) for (let i=1;i<op.length;i+=2) include(op[i],op[i+1]);
       const fill=e.fillColor || e.fill || e.filled;
-      marks.push({path,stroke,weight,point:e.type==="point",fill:fill && fill!=="none" ? (typeof fill==="string" ? color(fill) : stroke) : null});
+      marks.push({path,entity:e,stroke,weight,point:e.type==="point",fill:fill && fill!=="none" ? (typeof fill==="string" ? color(fill) : stroke) : null});
     }
-    if (!marks.length) throw Error("没有可打印的可见图元。请检查图层、选择或文件格式。");
+    const shown=name=>layers.get(name)?.visible!==false && !layers.get(name)?.frozen;
+    let images=0;
+    if(space) for(const entry of doc.embedded || []) {
+      if ((entry.layout||"Model")!==space || entry.hidden || !shown(entry.layer)) continue;
+      if (!window.KantuEmbedded || entry.reason || entry.points?.length!==3 || !entry.points.every(valid)) {skipped++;continue;}
+      const [a,b,c]=entry.points;include(...a);include(...b);include(...c);
+      include(b[0]+c[0]-a[0],b[1]+c[1]-a[1]);images++;
+    }
+    if (!marks.length && !images) throw Error("没有可打印的可见图元。请检查图层、选择或文件格式。");
     if (x===X) { x-=0.5; X+=0.5; }
     if (y===Y) { y-=0.5; Y+=0.5; }
-    return {marks,skipped,bounds:normalize([x,y,X,Y]),mm:mmUnit(doc.unit)};
+    return {doc,space,shown,images,marks,skipped,source,bounds:normalize([x,y,X,Y]),mm:mmUnit(doc.unit)};
   }
   function layout(item, options={}) {
-    const geo=item.geometry || prepare(item.doc,item.selection);
+    let geo=item.geometry || prepare(item.doc,item.selection,item.space || (item.selection?null:"Model"));
+    if (options.annotations===false && geo.source?.some(e=>e.ktReviewId)) {
+      geo=prepare(geo.doc,geo.source.filter(e=>!e.ktReviewId),geo.space);
+    }
     const box=normalize(item.window || geo.bounds);
     const [x,y,X,Y]=box, w=X-x, h=Y-y;
     const dims=PAPERS[options.paper || "A4"];
@@ -134,25 +146,44 @@
         for (let i=1;i<op.length;i+=2) cmd.push(...map(op[i],op[i+1]));
         return cmd;
       });
-      sink.path(path,c,weight,m.point?c:m.fill&&ink(m.fill));
+      const dash=window.KantuEmbedded?.dash?.(geo.doc,m.entity,scale) || [];
+      sink.path(path,c,weight,m.point?c:m.fill&&ink(m.fill),dash);
     }
   }
-  function preview(canvas, plan) {
+  function paintUnderlay(ctx, plan, onReady) {
+    const {geo,map}=plan;
+    if (!geo.images) return;
+    ctx.save();
+    if (plan.mono) ctx.filter="grayscale(1)";
+    const drawn=window.KantuEmbedded.paint(ctx,geo.doc,geo.space,p=>map(p[0],p[1]),geo.shown,onReady);
+    if (!onReady && drawn!==geo.images) throw Error("内嵌图片尚未解码或无法读取，请先检查图片或隐藏对应图层。");
+    ctx.restore();
+  }
+  function preview(canvas, plan, image) {
     const {W,H,clip}=plan;
-    const factor=840 / Math.max(W,H);
-    canvas.width=Math.round(W*factor); canvas.height=Math.round(H*factor);
+    const [ox,oy,w,h]=image?.frame || [0,0,W,H];
+    const factor=(image?.pixels || 840)/Math.max(w,h);
+    canvas.width=Math.max(1,Math.round(w*factor)); canvas.height=Math.max(1,Math.round(h*factor));
     const ctx=canvas.getContext("2d");
     ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.setTransform(factor,0,0,-factor,0,canvas.height);
-    ctx.strokeStyle="#b9c1cf"; ctx.lineWidth=1/factor;ctx.setLineDash([5,4]);
-    ctx.strokeRect(...clip);ctx.setLineDash([]);ctx.beginPath();ctx.rect(...clip);ctx.clip();
+    ctx.setTransform(factor,0,0,-factor,-ox*factor,canvas.height+oy*factor);
+    if (!image) {
+      ctx.strokeStyle="#b9c1cf";ctx.lineWidth=1/factor;ctx.setLineDash([5,4]);
+      ctx.strokeRect(...clip);ctx.setLineDash([]);
+    }
+    ctx.beginPath();ctx.rect(...clip);ctx.clip();
+    canvas.kantuPlan=plan;
+    paintUnderlay(ctx,plan,image?undefined:()=>{
+      if (canvas.isConnected && canvas.kantuPlan===plan) preview(canvas,plan);
+    });
+    if (image?.onlyEmbed) return;
     render(plan,{
       text(p,s,size,angle,ink){
         ctx.save();ctx.translate(...p);ctx.rotate(angle);ctx.scale(1,-1);
         ctx.fillStyle=ink;ctx.font=size+"px sans-serif";ctx.fillText(s,0,0);ctx.restore();
       },
-      path(path,ink,weight,fill){
-        ctx.beginPath();
+      path(path,ink,weight,fill,dash){
+        ctx.setLineDash(dash);ctx.beginPath();
         for(const [op,...v] of path) {
           if(op==="m") ctx.moveTo(...v); else if(op==="l") ctx.lineTo(...v);
           else if(op==="c") ctx.bezierCurveTo(...v); else ctx.closePath();
@@ -162,6 +193,49 @@
       }
     });
   }
+  function imageFrame(plan,trim) {
+    if (!trim) return [0,0,plan.W,plan.H];
+    const [x,y,X,Y]=plan.geo.bounds, [a,b]=plan.map(x,y), [c,d]=plan.map(X,Y);
+    const [l,t,w,h]=plan.clip, ox=Math.max(l,a-2), oy=Math.max(t,b-2);
+    const width=Math.min(l+w,c+2)-ox, height=Math.min(t+h,d+2)-oy;
+    if (!(width>0 && height>0)) throw Error("选定窗口内没有可输出的图形。");
+    return [ox,oy,width,height];
+  }
+  async function exportImage(source, options={}) {
+    const format=options.format || "png", pixels=Number(options.pixels ?? 2048);
+    if (!["jpeg","png"].includes(format) || !Number.isInteger(pixels) || pixels<128 || pixels>4096) throw Error("请选择 PNG 或 JPEG，长边像素范围 128 至 4096。");
+    const item=source.entities ? {doc:source} : source;
+    const plan=layout(item,options);
+    if (plan.geo.images) await window.KantuEmbedded.ready(plan.geo.doc);
+    const frame=options.trim && item.window ? plan.clip : imageFrame(plan,options.trim);
+    const canvas=document.createElement("canvas");
+    try {
+      preview(canvas,plan,{pixels,frame});
+      const type="image/"+format;
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,type,0.95));
+      if (!blob || blob.type!==type) throw Error("设备无法生成此格式，请降低分辨率或选择 PNG。");
+      return blob;
+    } finally { canvas.width=canvas.height=0; }
+  }
+  function imageDialog(item,opts) {
+    const pane=sheet("导出图片"), grid=element("div","","kp-grid");
+    const format=choose(grid,"文件格式",[["png","PNG"],["jpeg","JPEG"]],"png");
+    const pixels=UI().field(grid,"长边像素","2048","number");pixels.min="128";pixels.max="4096";
+    const crop=choose(grid,"导出范围",[["trim",item.window?"仅框选窗口":"仅图形范围"],["paper","完整纸面"]],"trim");
+    const summary=note("");
+    function show() {
+      const plan=layout(item,opts), trim=crop.value==="trim";
+      const [,,w,h]=trim&&item.window?plan.clip:imageFrame(plan,trim);
+      const factor=pixels.valueAsNumber/Math.max(w,h);
+      summary.textContent=Number.isFinite(factor)&&factor>0?`${Math.max(1,Math.round(w*factor))} × ${Math.max(1,Math.round(h*factor))} px · 白色背景 · 当前页` : "请填写长边像素。";
+    }
+    grid.oninput=show;show();
+    pane.body.append(grid,summary,UI().bar(button("保存图片",async()=>{
+      const blob=await exportImage(item,{...opts,format:format.value,pixels:pixels.valueAsNumber,trim:crop.value==="trim"});
+      await files().save(baseName(item.name)+(format.value==="png"?".png":".jpg"),blob);pane.close();
+    },true)));
+  }
+
   // All PDF data below is ASCII, including UTF-16BE hex strings. JS string lengths
   // are therefore exact PDF byte offsets, including cross-reference and stream sizes.
   const hex = n => n.toString(16).padStart(4,"0").toUpperCase();
@@ -189,12 +263,16 @@
   const rgb = c => [1,3,5].map(i=>num(parseInt(c.slice(i,i+2),16)/255)).join(" ");
   function pageContent(plan,chars) {
     const out=["q", plan.clip.map(num).join(" ")+" re W n", "1 J 1 j"];
+    if(plan.geo.images) out.push(`q ${num(plan.W)} 0 0 ${num(plan.H)} 0 0 cm /BG Do Q`);
+    let priorDash="";
     render(plan,{
       text([x,y],text,h,angle,ink){
         const c=Math.cos(angle),s=Math.sin(angle), m=[c,s,-s,c,x,y].map(num).join(" ");
         out.push(`${rgb(ink)} rg BT /F1 ${num(h)} Tf ${m} Tm ${glyphHex(text,chars)} Tj ET`);
       },
-      path(path,ink,weight,fill){
+      path(path,ink,weight,fill,dash){
+        const pattern=dash.map(num).join(" ");
+        if(pattern!==priorDash) {out.push(`[${pattern}] 0 d`);priorDash=pattern;}
         out.push(rgb(ink)+" RG "+num(weight)+" w");
         if (fill) out.push(rgb(fill)+" rg");
         for(const [op,...values] of path) out.push(values.map(num).join(" ")+" "+op);
@@ -202,6 +280,30 @@
       }
     });
     out.push("Q");return out.join("\n");
+  }
+  function pdfBackground(plan) {
+    const sheet=document.createElement("canvas");
+    try {
+      preview(sheet,plan,{pixels:Math.min(3072,Math.round(2*Math.max(plan.W,plan.H))),onlyEmbed:true});
+      const data=sheet.toDataURL("image/jpeg",.95);
+      if (!data.startsWith("data:image/jpeg;base64,")) throw Error("当前设备无法编码 PDF 底图。");
+      const binary=atob(data.slice(data.indexOf(",")+1));
+      const digits=Array.from({length:256},(_,n)=>n.toString(16).padStart(2,"0"));
+      const chunks=[];
+      for(let i=0;i<binary.length;i+=8192) {
+        let slice="";for(let j=i;j<Math.min(binary.length,i+8192);j++) slice+=digits[binary.charCodeAt(j)];
+        chunks.push(slice);
+      }
+      const content=chunks.join("")+">";
+      return [`<< /Type /XObject /Subtype /Image /Width ${sheet.width} /Height ${sheet.height}`,
+        `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${content.length} >>`,
+        "stream",content,"endstream"].join(String.fromCharCode(10));
+    } finally {sheet.width=sheet.height=0;}
+  }
+  async function exportPdfReady(items,options={}) {
+    const docs=new Set((Array.isArray(items)?items:[items]).map(x=>x.doc || x.geometry?.doc || x));
+    for (const doc of docs) if (doc.embedded?.length) await window.KantuEmbedded?.ready(doc);
+    return exportPdf(items,options);
   }
   function exportPdf(items, options={}) {
     if (!Array.isArray(items)) items=[items];
@@ -214,11 +316,16 @@
     let total=0;
     for (const src of items) {
       const plan=layout(src.entities ? {doc:src} : src,options);
+      let background="";
+      if (plan.geo.images) {
+        const underlay=pdfBackground(plan);background=` /XObject << /BG ${objects.length} 0 R >>`;
+        objects.push(underlay);total+=underlay.length;
+      }
       const body=pageContent(plan,chars), id=objects.length;
       total+=body.length;
       if (total>MAX_BYTES) throw Error("生成的 PDF 超过 64 MB，请减少图纸或按选区分批导出。");
       pages.push(id+" 0 R");
-      objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(plan.W)} ${num(plan.H)}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${id+1} 0 R >>`,stream(body));
+      objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(plan.W)} ${num(plan.H)}] /Resources << /Font << /F1 3 0 R >>${background} >> /Contents ${id+1} 0 R >>`,stream(body));
     }
     objects[2]=`<< /Type /Pages /Kids [${pages.join(" ")}] /Count ${pages.length} >>`;
     objects[6]=stream(unicodeMap(chars));
@@ -415,18 +522,115 @@
     }
     const count=doc.entities.length;
     const kind=images ? (count?"mixed":"scan") : (count?"vector":"empty");
-    if (images) doc.warnings.push("此页包含位图。仅转换可编辑的矢量路径和文字，不自动描摹或识别照片。");
+    if (images) doc.warnings.push("此页包含位图。需复核扫描底图后才会合并识别图元。");
     if (controls) doc.warnings.push("除识别出的圆以外，曲线按纸面精度展开为多段线。");
     doc.layouts=[{name:"Model",count}];
     return {page:page.pageNumber,kind,images,width,height,doc};
   }
 
-  async function importPdf(bytes, range="", progress=()=>{}) {
-    if (!bytes?.byteLength || bytes.byteLength>MAX_BYTES) throw Error("请选择不超过 64 MB 的有效 PDF。");
-    const lib=await loadPDF();
-    const task=lib.getDocument({data:new Uint8Array(bytes).slice(),BinaryDataFactory:LocalData,
+  // Only replay raster paint operations. Native PDF paths and text stay editable
+  // in the original document, even when a scan and annotations overlap.
+  // The bundled classic PDF.js build can return a blank image for CCITT G4.
+  // Handle only an unambiguous page-owned image with a direct, raw G4 stream.
+  // Keep the original PDF.js page transform, including crop and /Rotate.
+  async function faxImage(bytes,page,op,ops,viewport,canvas) {
+    const ids=[];
+    ops.fnArray.forEach((v,i)=>{if (v===op.paintImageXObject) ids.push(i);});
+    if (ids.length!==1 || !page.ref) return false;
+    const [id,w,h]=ops.argsArray[ids[0]];
+    if (page.objs.has(id) && page.objs.get(id)) return false;
+    if (!(Number.isInteger(w) && Number.isInteger(h) && w>0 && h>0 && w*h<=25000000 && w<=32768 && h<=32768)) return false;
+    const source=bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const raw=new TextDecoder("latin1").decode(source);
+    function object(n,g) {
+      const key=new RegExp("(?:^|[\\r\\n])"+Number(n)+" +"+Number(g)+" +obj\\b","g");
+      const entry=key.exec(raw);if(!entry) return null;const start=key.lastIndex;
+      const header=raw.slice(start,start+16384);
+      const end=/endobj|stream(?:\r\n|\r|\n)/.exec(header);
+      return end?{text:header.slice(0,end.index),at:start+end.index+end[0].length}:null;
+    }
+    const info=object(page.ref.num,page.ref.gen)?.text || "";
+    const resources=info.match(/[/]Resources\s+(\d+)\s+(\d+)\s+R/);
+    const res=resources?object(resources[1],resources[2])?.text:info;
+    const dict=res?.match(/[/]XObject\s*<<([^<>]*)>>/)?.[1];
+    const refs=[...(dict || "").matchAll(/[/][^/\s]+\s+(\d+)\s+(\d+)\s+R/g)];
+    if(refs.length!==1) return false;
+    const image=object(refs[0][1],refs[0][2]);if (!image) return false;
+    const d=image.text;
+    if (!/[/]Filter\s*(?:\[\s*[/]CCITTFaxDecode\s*\]|[/]CCITTFaxDecode\b)/.test(d) ||
+        !/[/]K\s+-1\b/.test(d) || Number(d.match(/[/]Width\s+(\d+)/)?.[1])!==w ||
+        Number(d.match(/[/]Height\s+(\d+)/)?.[1])!==h || /[/]EncodedByteAlign\s+true/.test(d)) return false;
+    const len=d.match(/[/]Length\s+(\d+)(?:\s+(\d+)\s+R)?/);if(!len) return false;
+    const length=len[2]?Number(object(len[1],len[2])?.text.trim()):Number(len[1]);
+    if (!Number.isSafeInteger(length) || length<1 || image.at+length>source.byteLength) return false;
+    if(!window.UTIF) await window.loadViewerFeature?.("tiff");
+    if (!window.UTIF?.decode?._decodeG4) return false;
+    const stride=Math.ceil(w/8), data=new Uint8Array(stride*h);
+    try {window.UTIF.decode._decodeG4(source,image.at,length,data,0,w,1,h);} catch {return false;}
+    const invert=/[/]BlackIs1\s+true/.test(d)!==/[/]Decode\s*\[\s*1\s+0\s*\]/.test(d);
+    const ctx=canvas.getContext("2d");ctx.save();ctx.setTransform(...viewport.transform);
+    const stack=[];let matrix=[1,0,0,1,0,0];
+    for (let i=0;i<ids[0];i++) {
+      const fn=ops.fnArray[i], args=ops.argsArray[i];
+      if(fn===op.save) stack.push(matrix);
+      if(fn===op.restore) matrix=stack.pop() || matrix;
+      if(fn===op.transform) matrix=mul(matrix,args);
+    }
+    ctx.transform(...matrix);ctx.transform(1/w,0,0,-1/h,0,1);
+    const stripe=document.createElement("canvas");stripe.width=w;stripe.height=Math.min(128,h);
+    const draw=stripe.getContext("2d"), pixels=draw.createImageData(w,stripe.height), rgba=new Uint32Array(pixels.data.buffer);
+    for(let top=0;top<h;top+=stripe.height) {
+      const rows=Math.min(stripe.height,h-top);
+      for (let y=0;y<rows;y++) for (let x=0;x<w;x++) {
+        const black=!!(data[(top+y)*stride+(x>>3)]&(128>>(x%8)));
+        rgba[y*w+x]=black!==invert?0xff000000:0xffffffff;
+      }
+      draw.putImageData(pixels,0,0);ctx.drawImage(stripe,0,0,w,rows,0,top,w,rows);
+    }
+    ctx.restore();return true;
+  }
+  async function rasterPage(bytes, number, maxEdge=2048) {
+    if (!bytes?.byteLength || bytes.byteLength>MAX_BYTES) throw Error("请使用 64 MiB 以内的 PDF。");
+    const lib=await loadPDF(), task=pdfTask(lib,bytes);
+    try {
+      const pdf=await task.promise, page=await pdf.getPage(number);
+      const view=page.getViewport({scale:1});
+      const scale=clamp(maxEdge,256,2600)/Math.max(view.width,view.height);
+      const viewport=page.getViewport({scale}), canvas=document.createElement("canvas");
+      canvas.width=Math.max(1,Math.round(viewport.width));canvas.height=Math.max(1,Math.round(viewport.height));
+      const mode=lib.AnnotationMode.DISABLE, ops=await page.getOperatorList({annotationMode:mode}), op=lib.OPS;
+      const omit=new Set([op.showText,op.showSpacedText,op.nextLineShowText,op.nextLineSetSpacingShowText,op.shadingFill]);
+      const operationsFilter=i=>{
+        const fn=ops.fnArray[i];
+        if (fn===op.constructPath) return ops.argsArray[i]?.[0]===op.endPath;
+        return !omit.has(fn);
+      };
+      await page.render({canvas,canvasContext:canvas.getContext("2d"),viewport,annotationMode:mode,
+        operationsFilter,background:"white"}).promise;
+      const missing=ops.fnArray.some((fn,i)=>fn===op.paintImageXObject && page.objs.has(ops.argsArray[i][0]) && !page.objs.get(ops.argsArray[i][0]));
+      if (missing && !await faxImage(bytes,page,op,ops,viewport,canvas)) throw Error("无法解码此页底图，请先转为 PNG 或 JPEG 再识别。");
+      return {canvas,width:view.width/PT,height:view.height/PT};
+    } finally { await task.destroy(); }
+  }
+  function pdfTask(lib,bytes) {
+    return lib.getDocument({data:new Uint8Array(bytes).slice(),BinaryDataFactory:LocalData,
       disableWorkerRendering:true,useWorkerFetch:false,useWasm:false,isEvalSupported:false,
       disableFontFace:true,enableXfa:false,verbosity:0,maxImageSize:25000000});
+  }
+  // Returns a PDFDocumentProxy. The caller owns it and must await destroy().
+  async function openPdf(bytes) {
+    if (!bytes?.byteLength || bytes.byteLength>MAX_BYTES) throw Error("请使用不超过 64 MiB 的有效 PDF。");
+    const task=pdfTask(await loadPDF(),bytes);
+    try {
+      const pdf=await task.promise;
+      // PDF.js 6 moved disposal to the loading task. Keep the full native proxy.
+      if (typeof pdf.destroy!=="function") Object.defineProperty(pdf,"destroy",{value:()=>task.destroy()});
+      return pdf;
+    } catch(error) {await task.destroy();throw error;}
+  }
+  async function importPdf(bytes, range="", progress=()=>{}) {
+    if (!bytes?.byteLength || bytes.byteLength>MAX_BYTES) throw Error("请选择不超过 64 MB 的有效 PDF。");
+    const lib=await loadPDF(), task=pdfTask(lib,bytes);
     try {
       const pdf=await task.promise, nums=pageRange(range,pdf.numPages), results=[];
       const budget={entities:0,points:0};
@@ -486,13 +690,25 @@
     const input=await files().dxf(file);
     return input && {doc:window.KantuDxf.parse(input.bytes),name:file.name || input.name};
   }
-  function showResults(pages,filename) {
-    const pane=sheet("转换结果"), usable=pages.filter(p=>p.doc.entities.length);
+  function showResults(pages,filename,bytes,active) {
+    const pane=active || sheet("转换结果"), usable=pages.filter(p=>p.doc.entities.length);
+    const pending=pages.filter(p=>p.images && !p.reviewed && !p.omit);
+    const refresh=()=>showResults(pages,filename,bytes,pane);
+    const scroll=pane.body.scrollTop;pane.body.replaceChildren();
     const labels={scan:"扫描或纯图片",mixed:"矢量与图片混合",vector:"矢量页",empty:"空白或无可用图元"};
     const count=usable.reduce((s,p)=>s+p.doc.entities.length,0);
     pane.body.append(element("strong",`${usable.length} / ${pages.length} 页可编辑 · ${count} 个图元`),
       note("按 PDF 纸面毫米导入。原模型比例需按已知尺寸校准，曲线可能转为多段线，复杂填充保留边界。"));
-    if (pages.some(p=>p.images)) pane.body.append(note("仅提取矢量和文字。照片及扫描底图不参与转换，纯图片页会跳过。"));
+    if (pending.length) pane.body.append(note(`还有 ${pending.length} 页含位图。请逐页识别或明确跳过底图，再合并各页。原生文字和图形会保留。`));
+    async function tracePage(p) {
+      if (!window.KantuRaster) throw Error("未加载图片识别组件。");
+      const layer=await rasterPage(bytes,p.page);
+      if (!pane.dialog.open) return;
+      p.originalDoc ||= p.doc;
+      window.KantuRaster.review({...layer,name:filename,page:p.page,doc:p.originalDoc},result=>{
+        Object.assign(p,result,{reviewed:true,omit:false});refresh();
+      });
+    }
     function actions(group,suffix) {
       const name=baseName(filename)+suffix+".dxf";
       const save=button("保存 DXF",async()=>{
@@ -508,20 +724,30 @@
       },true);
       return UI().bar(edit,save);
     }
-    if (usable.length>1) {
+    if (usable.length>1 && !pending.length) {
       pane.body.append(element("strong","合并可编辑页"),note("逐页向右排列，间隔 10 mm，页码保留在图层名中。"),actions(usable,"-合并"));
     }
     for (const p of pages) {
       const row=element("section","","kp-page");
       row.append(element("strong",`第 ${p.page} 页 · ${labels[p.kind]}`),note(`${p.width.toFixed(1)} × ${p.height.toFixed(1)} mm · ${p.doc.entities.length} 个图元`));
-      if (p.doc.entities.length) row.append(actions([p],`-第${p.page}页`));
+      if (p.images) {
+        if (p.reviewed || p.omit) row.append(note(p.reviewed?"已确认，包含复核后的扫描图元。":"已跳过此页位图，原生矢量仍保留。"));
+        const choices=UI().bar(button(p.reviewed?"重新识别位图":"识别扫描底图",()=>tracePage(p),!p.reviewed && !p.omit));
+        if (!p.reviewed && !p.omit) choices.append(button(p.doc.entities.length?"仅保留矢量":"跳过本页",()=>{p.omit=true;refresh();}));
+        row.append(choices);
+      }
+      if (p.doc.entities.length) {
+        if (p.images && !p.reviewed && !p.omit) row.append(note("直接编辑或保存仅含原生矢量。"));
+        row.append(actions([p],`-第${p.page}页`));
+      }
       pane.body.append(row);
     }
+    pane.body.scrollTop=scroll;
   }
   function pdfInput(file) {
     if (!file) return;
     const pane=sheet("PDF 转可编辑 DXF");
-    pane.body.append(element("strong",file.name),note("文件只在本机解析。可提取线条、轮廓、圆和文字，扫描图暂不支持自动描摹。"));
+    pane.body.append(element("strong",file.name),note("文件只在本机解析。扫描底图可识别直线、轮廓、圆和圆弧，支持复核与校准。"));
     const range=UI().field(pane.body,"转换页码");
     range.placeholder="留空转全部，例如 1-3,5";
     const status=note("一次最多 60 页，文件上限 64 MB。");status.setAttribute("role","status");
@@ -532,7 +758,7 @@
           if (!pane.dialog.open) throw new DOMException("已取消","AbortError");
           status.textContent=`正在读取第 ${n} 页，共 ${total} 页`;
         });
-        if (pane.dialog.open) {status.textContent=`已处理 ${pages.length} 页`;showResults(pages,file.name);}
+        if (pane.dialog.open) {status.textContent=`已处理 ${pages.length} 页`;showResults(pages,file.name,file.bytes);}
       } catch(e) {status.textContent=e.message;throw e;}
     },true);
     pane.body.append(status,UI().bar(go));
@@ -579,18 +805,19 @@
     const margin=UI().field(grid,"页边距（mm）","10","number");margin.min="0";margin.step="0.5";
     const ratio=UI().field(grid,"比例分母（0 适配）","0","number");ratio.min="0";ratio.step="any";
     const mode=choose(grid,"颜色",[["color","彩色"],["mono","黑白"]],"color");
+    const annotations=choose(grid,"审阅批注",[["include","随图输出"],["exclude","不输出批注"]],"include");
     const controls=element("div","","kp-controls"), queue=element("div","","kp-queue");
     const previewBox=element("div","","kp-preview"), canvas=element("canvas");
     canvas.setAttribute("aria-label","当前图纸打印预览");previewBox.append(canvas);
     const summary=note(""), selected=element("strong"), alerts=note("");
     alerts.classList.add("kp-warn");alerts.setAttribute("role","status");
-    const options=()=>({paper:paper.value,orientation:orientation.value,margin:margin.valueAsNumber,ratio:ratio.valueAsNumber,mono:mode.value==="mono"});
+    const options=()=>({paper:paper.value,orientation:orientation.value,margin:margin.valueAsNumber,ratio:ratio.valueAsNumber,mono:mode.value==="mono",annotations:annotations.value==="include"});
     function showPlan() {
       const item=jobs[index];
       if (!item) return;
       try {
         const plan=layout(item,options());preview(canvas,plan);
-        summary.textContent=`${item.mode} · ${plan.geo.marks.length} 个图元 · ${Math.round(plan.W/PT)} × ${Math.round(plan.H/PT)} mm · 1∶${+plan.ratio.toFixed(4)}`;
+        summary.textContent=`${item.mode} · ${plan.geo.marks.length} 个图元${plan.geo.images?` + ${plan.geo.images} 张底图`:""} · ${Math.round(plan.W/PT)} × ${Math.round(plan.H/PT)} mm · 1∶${+plan.ratio.toFixed(4)}`;
         const warnings=[];
         if (plan.cut) warnings.push("比例超出可打印范围，超出部分将裁掉。");
         const skipped=jobs.reduce((sum,j)=>sum+j.geometry.skipped,0);
@@ -602,7 +829,7 @@
     }
     function setup(item,space) {
       const subset=item.doc.entities.filter(e=>(e.layout||"Model")===space);
-      const geometry=prepare(item.doc,subset);
+      const geometry=prepare(item.doc,subset,space);
       Object.assign(item,{space,full:geometry,geometry,mode:"整图",window:null});
     }
     function redraw() {
@@ -634,12 +861,13 @@
       });
       showPlan();
     }
-    function add({doc,name,selection=[],space}) {
+    function add({doc,name,selection=[],space,window:frame}) {
       if (jobs.length>=MAX_PAGES) throw Error(`一次最多 ${MAX_PAGES} 页。`);
-      const spaces=[...new Set(doc.entities.map(e=>e.layout || "Model"))];
+      const spaces=[...new Set([...doc.entities,...(doc.embedded||[])].map(e=>e.layout || "Model"))];
       if (!spaces.length) throw Error("此文件中没有可打印的图元。");
       const item={doc,name,spaces,selection};
       setup(item,spaces.includes(space)?space:spaces.includes("Model")?"Model":spaces[0]);
+      if (frame) {item.window=normalize(frame);item.mode="窗口";}
       index=jobs.push(item)-1;redraw();
     }
     async function output(print) {
@@ -649,7 +877,7 @@
       const name=baseName(jobs[0].name)+(jobs.length>1?`-合并${jobs.length}页`:"")+".pdf";
       busy=true;
       try {
-        const bytes=exportPdf(jobs,opts);
+        const bytes=await exportPdfReady(jobs,opts);
         if (print && typeof files().print==="function") {
           try {
             const ok=await files().print(name,bytes);
@@ -675,29 +903,37 @@
     const actions=UI().bar(button("保存 PDF",()=>output(false),true),button(typeof files().print==="function"?"系统打印":"保存后打印",()=>output(true)));
     actions.classList.add("kp-actions");
     grid.oninput=showPlan;
-    pane.body.append(selected,controls,previewBox,summary,alerts,grid,UI().bar(more,duplicate),queue,
+    pane.body.append(selected,controls,previewBox,summary,alerts,grid,UI().bar(more,duplicate,button("导出图片",()=>imageDialog(jobs[index],options()))),queue,
       note("每张图纸占一页。复制此页后可分别框选图框。纸张和比例作用于所有页，白色线条在白纸上转黑。"),actions);
-    try {add(source);} catch(e) {pane.close();throw e;}
+    try {for(const item of Array.isArray(source)?source:[source]) add(item);} catch(e) {pane.close();throw e;}
   }
   function open(doc,name) {
     const drawing=window.KantuDrawing;
     if (doc?.entities) {
       const live=drawing?.getDocument?.()===doc;
+      const names=live?drawing.getVisibleLayers?.():null;
+      if (names) {
+        const visible=new Set(names);
+        doc={...doc,layers:doc.layers.map(l=>({...l,visible:l.visible!==false && !l.frozen && visible.has(l.name)}))};
+      }
       return plotEditor({doc,name:name||"图纸.dxf",selection:live?drawing.getSelection():[],space:live?drawing.getView?.()?.layout:null});
     }
     const pane=sheet("图纸转换与打印");
     const current=files().current?.();
-    if (current && /[.](pdf|dxf|dwg)$/i.test(current.name)) {
+    if (current && /[.](pdf|dxf|dwg|png|jpe?g|webp)$/i.test(current.name)) {
       pane.body.append(UI().row("使用当前文件",current.name,async()=>{
         const file=current.bytes?current:await files().readCurrent?.();
-        if (file) return /[.]pdf$/i.test(file.name)?pdfInput(file):plotEditor(await loadCAD(file));
+        if (!file) return;
+        if (/[.](png|jpe?g|webp)$/i.test(file.name)) return window.KantuRaster.open(file);
+        return /[.]pdf$/i.test(file.name)?pdfInput(file):plotEditor(await loadCAD(file));
       }));
     }
     pane.body.append(UI().row("CAD 出图与打印","选择 DXF 或 DWG，可框选窗口、按比例出图或合并多页 PDF",async()=>{
       const source=await loadCAD(await files().pick(["dxf","dwg"]));
       if (source) plotEditor(source);
-    }),UI().row("PDF 转可编辑 DXF","选择页码，提取矢量图形和文字",async()=>pdfInput(await files().pick(["pdf"]))),
+    }),UI().row("PDF 转可编辑 DXF","提取矢量和文字，识别扫描底图",async()=>pdfInput(await files().pick(["pdf"]))),
+      UI().row("图片转可编辑图纸","PNG、JPEG、WebP · 本机描图与比例校准",()=>window.KantuRaster.open()),
       note("转换在本机完成，图纸不会上传。"));
   }
-  window.KantuPlot=Object.freeze({open,back,exportPdf,importPdf,combine,pageRange,layout});
+  window.KantuPlot=Object.freeze({open,back,openSheets:plotEditor,exportPdf,exportPdfReady,exportImage,rasterPage,openPdf,importPdf,combine,pageRange,layout});
 })();

@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.kr-sheet .kt-body { overflow-wrap:anywhere; }
+.kr-sheet .kr-note { margin:7px 0;line-height:1.45;font-size:.89em;color:var(--muted); }
+.kr-sheet .kr-alert { color:var(--text);border-inline-start:3px solid var(--accent);padding-inline-start:9px; }
+.kr-sheet .kr-mount { display:block;position:relative;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:12px;max-height:42dvh;overscroll-behavior:contain; }
+.kr-sheet .kr-mount canvas { display:block;margin-inline:auto;max-width:none;cursor:crosshair;height:auto;touch-action:pan-x pan-y pinch-zoom;background:#fff; }
+.kr-sheet .kr-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+.kr-sheet .kr-scale { display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;align-items:end; }
+.kr-sheet .kr-grid label,.kr-sheet .kr-scale label,.kr-sheet .kr-text label { margin:0;display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:.88em;min-width:0; }
+.kr-sheet .kr-grid :is(input,select),.kr-sheet .kr-scale input { min-height:44px;min-width:0;font-size:16px; }
+.kr-sheet .kt-bar { display:flex;flex-wrap:wrap;align-items:center;gap:5px; }
+.kr-sheet .kt-bar button { min-height:44px;padding-inline:9px;font-size:.94em;flex:auto; }
+.kr-sheet details { margin-block:10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line); }
+.kr-sheet summary { color:var(--accent);line-height:44px;cursor:pointer; }
+.kr-sheet .kr-actions { position:sticky;bottom:-20px;background:var(--panel);z-index:1;margin-bottom:-12px;padding:10px 0;border-top:1px solid var(--line); }
+.kr-sheet .kr-actions .kt-solid { background:var(--primary,#2054ed);color:var(--on-primary,#fff); }
+@media(max-width:400px){ .kr-sheet .kt-body { padding-inline:10px; } .kr-sheet .kt-bar button,.kr-sheet .kr-scale button { font-size:.88em;padding-inline:6px; } }
+@media(min-width:740px){ .kr-sheet.kt-sheet { width:min(90vw,820px); } .kr-sheet .kr-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-height:480px){ .kr-sheet .kr-actions { position:static; } .kr-sheet .kr-mount { max-height:55dvh; } }

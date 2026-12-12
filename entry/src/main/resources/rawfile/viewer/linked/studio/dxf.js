@@ -140,7 +140,8 @@
   function info(text, warnings) {
     if (/^[\s\uFEFF]*(?:AutoCAD Binary DXF|AC10\d\d)/.test(text) || text.includes("\0")) throw new Error("仅支持文本 DXF。请先将二进制 DXF 或 DWG 转为 ASCII DXF。");
     const state = {text, header:null, version:"AC1009", units:0, seed:64, layers:[], blocks:new Map(),
-      layouts:new Map(), owners:new Map(), images:new Map(), dictionaries:new Map(), records:new Map(), paper:[]};
+      layouts:new Map(), owners:new Map(), images:new Map(), imageDefs:new Map(), classes:[], dictionaries:new Map(), records:new Map(), paper:[],
+      lineTypes:[],lineTypeScale:1,styles:[]};
     let section = "", table = "", block = null, eof = false;
     for (const rec of records(text)) {
       const type = rec.type;
@@ -156,6 +157,7 @@
             switch (clean(rec.groups[i + 1])) {
               case "$ACADVER": state.version = value; break;
               case "$INSUNITS": state.units = Number(value) || 0; break;
+              case "$LTSCALE": if(Number(value)>0 && Number.isFinite(Number(value)))state.lineTypeScale=Number(value);break;
               case "$HANDSEED": state.seed = Math.max(state.seed, parseInt(value, 16) || 0); break;
             }
           }
@@ -165,18 +167,45 @@
       if (type === "ENDSEC") {
         if (section === "ENTITIES") state.end = rec.begin;
         if (section === "TABLES") state.tablesEnd = rec.begin;
+        if (section === "BLOCKS") state.blocksEnd = rec.begin;
         if (section === "OBJECTS") state.objectsEnd = rec.begin;
         section = ""; continue;
       }
       const handle = clean(get(rec, type === "DIMSTYLE" ? 105 : 5));
       if (handle) state.seed = Math.max(state.seed, (parseInt(handle, 16) || 0) + 1);
+      if (section==="CLASSES" && type==="CLASS") state.classes.push({name:nameOf(rec,1),cpp:nameOf(rec,2),application:nameOf(rec,3)});
       if (section === "TABLES") {
-        if (type === "TABLE") { table = nameOf(rec, 2); if (table === "LAYER") state.layerTable = rec; }
+        if (type === "TABLE") {
+          table = nameOf(rec,2);
+          if (table==="LAYER") state.layerTable=rec;
+          if (table==="LTYPE") state.lineTypeTable=rec;
+          if (table==="STYLE") state.styleTable=rec;
+          if (table==="APPID") state.appTable=rec;
+          if (table==="BLOCK_RECORD") state.blockTable=rec;
+        }
+        if (type==="ENDTAB" && table==="APPID") state.appEnd=rec.begin;
+        if (type==="ENDTAB" && table==="LTYPE") state.lineTypeEnd=rec.begin;
+        if (type==="ENDTAB" && table==="STYLE") state.styleEnd=rec.begin;
+        if (type==="STYLE") state.styles.push({rec,name:nameOf(rec,2,"STANDARD"),font:nameOf(rec,3),bigFont:nameOf(rec,4)});
+        if (type==="LTYPE") {
+          const pattern=[]; let complex=false;
+          for(let i=0;i<rec.groups.length;i+=2) {
+            const key=rec.groups[i],n=Number(rec.groups[i+1]);
+            if(key===49)pattern.push(n);
+            if(key===74 && n!==0)complex=true;
+          }
+          const invalid=pattern.length!==num(rec,73,pattern.length) || pattern.length>512 || pattern.some(n=>!Number.isFinite(n));
+          state.lineTypes.push({name:nameOf(rec,2),description:nameOf(rec,3),pattern:invalid?[]:pattern,complex,invalid});
+        }
+        if (type==="ENDTAB" && table==="BLOCK_RECORD") state.blockTableEnd=rec.begin;
+        if (type==="APPID" && nameOf(rec,2).toUpperCase()===DIM_APP) state.dimApp=true;
         if (type === "ENDTAB") { if (table === "LAYER") state.layerEnd = rec.begin; table = ""; }
         if (type === "LAYER") {
           const flags = num(rec, 70), color = num(rec, 62, 7), tc = num(rec, 420, -1);
           state.layers.push({rec, layer:{name:nameOf(rec, 2, "0"), color:tc < 0 ? aci(color) : hex(tc),
-            visible:color >= 0 && !(flags & 1), locked:!!(flags & 4)}});
+            visible:color >= 0, locked:!!(flags & 4),...(flags&1?{frozen:true}:{})}});
+          const lineType=nameOf(rec,6);
+          if(lineType && lineType.toUpperCase()!=="CONTINUOUS") state.layers[state.layers.length-1].layer.lineType=lineType;
         }
         if (type === "BLOCK_RECORD" && handle) state.records.set(nameOf(rec, 2).toUpperCase(), handle);
       } else if (section === "BLOCKS") {
@@ -198,7 +227,7 @@
           const layout = unescapeText(last(rec, 1)), owner = last(rec, 330);
           if (layout && owner) { state.layouts.set(owner, layout); state.owners.set(layout, owner); }
         }
-        if (type === "IMAGEDEF") state.images.set(handle, unescapeText(get(rec, 1)));
+        if (type === "IMAGEDEF") {state.images.set(handle, unescapeText(get(rec,1)));state.imageDefs.set(handle,rec);}
         if (type === "DICTIONARY") {
           if (!state.rootDictionary) state.rootDictionary = rec;
           state.dictionaries.set(handle, rec);
@@ -269,7 +298,7 @@
   }
 
   // Evaluate nonuniform rational B-splines in homogeneous coordinates (de Boor).
-  function spline(rec, warn, steps=20) {
+  function spline(rec, warn, steps=20, meta, transform=I) {
     const control = vertices(rec), knots = [], weights = [], p = num(rec, 71, 3);
     for (let i = 0; i < rec.groups.length; i += 2) {
       if (rec.groups[i] === 40) knots.push(Number(rec.groups[i+1]));
@@ -279,6 +308,11 @@
         knots.some((k, i) => !Number.isFinite(k) || i && k < knots[i-1]) || control.length > 50000) {
       warn("部分样条缺少可求值的节点或超出采样范围，已用拟合点或控制点连线显示。");
       const fit = vertices(rec, 11); return fit.length > 1 ? fit : control;
+    }
+    if (meta && knots.length===control.length+p+1 && (!weights.length || weights.length===control.length) &&
+        weights.every(w=>Number.isFinite(w) && w>0)) {
+      meta.spline={degree:p,controlPoints:control.map(c=>apply(transform,c)),knots,
+        weights:weights.length?weights:Array(control.length).fill(1),closed:!!(num(rec,70)&1),periodic:!!(num(rec,70)&2)};
     }
     const result = [], count = Math.max(1, Math.min(steps, Math.floor(50000 / control.length)));
     for (let i = p; i < control.length; i++) {
@@ -302,52 +336,192 @@
 
   // Proxy graphics have an 8-byte preamble and little-endian (size, command) packets.
   // Never interpret private entity data (code 93 onwards) as drawable graphics.
-  function proxy(rec,m,emit) {
-    const g = rec.groups, chunks = [];
-    let declared = 0, chars = 0;
-    for (let i = 0; i < g.length; i += 2) {
-      if (g[i] === 92 || g[i] === 160) declared = Number(g[i+1]);
-      else if (g[i] === 310 && declared) {
-        const chunk = clean(g[i+1]); chars += chunk.length;
-        if (chars > 16777216 || !/^[a-f\d]+$/i.test(chunk)) return null;
-        chunks.push(chunk);
-      } else if (chunks.length) break;
+  // Command 33 stores a length-prefixed, MSB-first bit stream with little-endian scalars.
+  function proxyPath(bytes,start,end,m) {
+    if(start+4>=end || !uniform(m))return null;
+    const length=new DataView(bytes.buffer,bytes.byteOffset+start,4).getUint32(0,true);
+    if(!length || start+4+length>end)return null;
+    let cursor=(start+4)*8;
+    const limit=cursor+length*8, word=new DataView(new ArrayBuffer(8));
+    const bits=n=>{
+      if(cursor+n>limit)throw new RangeError("Truncated proxy path");
+      let result=0;
+      while(n--) {result=result*2+((bytes[cursor>>3]>>(7-(cursor&7)))&1);cursor++;}
+      return result;
+    };
+    const integer=width=>{
+      const type=bits(2);
+      if(type)return type===1?bits(8):type===2?0:256;
+      for(let j=0;j<width;j++)word.setUint8(j,bits(8));
+      return width===2?word.getUint16(0,true):word.getUint32(0,true);
+    };
+    function coordinate(prev) {
+      const code=prev===undefined?3:bits(2);
+      if(!code)return prev;
+      if(code!==3)word.setFloat64(0,prev,true);
+      if(code===2){word.setUint8(4,bits(8));word.setUint8(5,bits(8));}
+      for(let j=0;j<(code===3?8:4);j++)word.setUint8(j,bits(8));
+      return word.getFloat64(0,true);
     }
-    if (!chars || chars !== 2 * declared || declared < 16) return null;
-    const hex = chunks.join(""), bytes = new Uint8Array(declared);
-    for (let k = 0; k < declared; k++) bytes[k] = parseInt(hex.slice(2*k,2*k+2),16);
-    const buf = new DataView(bytes.buffer), u32 = i => buf.getUint32(i,true), f64 = i => buf.getFloat64(i,true);
-    const xy = i => [f64(i), f64(i+8)];
-    let count = 0, partial = false, stack = 0;
-    for (let i = 8; i < declared;) {
-      if (i + 8 > declared) { partial = true; break; }
-      const size = u32(i), command = u32(i+4), p = i+8;
-      if (size < 8 || i+size > declared) { partial = true; break; }
-      i += size;
-      if (command === 29 || command === 30) { stack++; partial = true; continue; }
-      if (command === 31) { stack = Math.max(0,stack-1); continue; }
-      if (stack) continue;
-      if ((command === 6 || command === 7) && size >= 12) {
-        const n = u32(p);
-        if (!n || n > 250000 || 12 + n*24 > size) { partial = true; continue; }
-        const points = [];
-        for (let j = 0; j < n; j++) points.push(apply(m,xy(p+4+j*24)));
-        const type = n === 1 ? "point" : n === 2 ? "line" : "polyline";
-        emit(type,points,{closed:command === 7,proxy:rec.type}); count++;
-      } else if ((command === 2 && size >= 64 || command === 4 && size >= 96) && uniform(m)) {
-        const r = f64(p+24)*Math.hypot(m[0],m[1]), nz = f64(p+48);
-        if (!(r > 0 && Number.isFinite(r)) || !close(Math.abs(nz),1)) { partial = true; continue; }
-        const center = apply(m,xy(p));
-        if (command === 2) emit("circle",[center],{r,proxy:rec.type});
-        else {
-          const a = angle(vector(m,xy(p+56))), sweep = f64(p+80) * (reflected(m) ? -nz : nz);
-          if (!Number.isFinite(a+sweep)) { partial = true; continue; }
-          emit("arc",[center],{r,start:norm(sweep < 0 ? a+sweep : a),end:norm(sweep < 0 ? a : a+sweep),proxy:rec.type});
+    const compressed=()=>{ const c=bits(2);return c===0?coordinate():c===1?1:c===2?0:NaN; };
+    try {
+      const flag=integer(2), constantWidth=(flag&4)?compressed():0;
+      if((flag&~1599) || !Number.isFinite(constantWidth) || constantWidth<0)return null;
+      if((flag&8) && compressed()!==0 || (flag&2) && compressed()!==0)return null;
+      if((flag&1) && (compressed()!==0 || compressed()!==0 || compressed()!==1))return null;
+      const n=integer(4), nb=flag&16?integer(4):0, ids=flag&1024?integer(4):0, widths=flag&32?integer(4):0;
+      if(n<2 || n>50000 || Math.max(nb,ids,widths)>n || n>length*2)return null;
+      const verts=[];let x,y;
+      for(let j=0;j<n;j++) {
+        x=coordinate(x);y=coordinate(y);if(!Number.isFinite(x+y))return null;
+        verts.push(apply(m,[x,y]));
+      }
+      const bulges=Array(n).fill(0),scale=Math.hypot(m[0],m[1]);
+      for(let j=0;j<nb;j++){const b=compressed();if(!Number.isFinite(b))return null;bulges[j]=reflected(m)?-b:b;}
+      for(let j=0;j<ids;j++)integer(4);
+      const extra={vertices:verts,bulges,closed:!!(flag&512),constantWidth:constantWidth*scale};
+      if(widths) {
+        extra.startWidths=[];extra.endWidths=[];
+        for(let j=0;j<widths;j++){
+          const a=compressed(),b=compressed();if(!Number.isFinite(a+b) || a<0 || b<0)return null;
+          extra.startWidths.push(a*scale);extra.endWidths.push(b*scale);
         }
-        count++;
-      } else if (command !== 1 && !(command >= 14 && command <= 24)) partial = true;
+      }
+      return {points:curvedPolyline(verts,bulges,extra.closed),extra};
+    }catch(error){if(error instanceof RangeError)return null;throw error;}
+  }
+
+  function proxy(rec,parent,emit,codepage) {
+    const g=rec.groups, chunks=[];
+    let declared=0, chars=0;
+    for(let i=0;i<g.length;i+=2) {
+      if(g[i]===93 && (declared || rec.type==="ACAD_PROXY_ENTITY")) break;
+      if(g[i]===92 || g[i]===160) declared=Number(g[i+1]);
+      else if(g[i]===310 && declared) {
+        const chunk=clean(g[i+1]); chars+=chunk.length;
+        if(chars>16777216 || !/^[a-f\d]+$/i.test(chunk))return null;
+        chunks.push(chunk);
+      } else if(chunks.length)break;
     }
-    return {count,partial};
+    if(!chars || chars!==2*declared || declared<16)return null;
+    const stream=chunks.join(""), bytes=new Uint8Array(declared);
+    for(let i=0;i<declared;i++) bytes[i]=parseInt(stream.slice(i*2,i*2+2),16);
+    const buf=new DataView(bytes.buffer), u32=i=>buf.getUint32(i,true), f64=i=>buf.getFloat64(i,true), xy=i=>[f64(i),f64(i+8)];
+    const stack=[], skipped=Object.create(null), styles=Object.create(null);
+    let m=parent,count=0,color,fill=false,clip=0;
+    const skip=cmd=>{skipped[cmd]=(skipped[cmd] || 0)+1;};
+    const draw=(type,points,extra={})=>{
+      if(!points.length || points.some(p=>!Number.isFinite(p[0]+p[1]))) return false;
+      emit(type,points,{proxy:rec.type,...(color?{color}:{}),...extra}); count++; return true;
+    };
+    function decodedText(start,end,wide) {
+      let pos=start; const stride=wide?2:1;
+      while(pos+stride<=end && (bytes[pos] || wide && bytes[pos+1]))pos+=stride;
+      if(pos+stride>end || pos===start)return null;
+      const raw=bytes.subarray(start,pos);
+      const enc=wide?["utf-16le"]:["utf-8",codepage,"gb18030"];
+      for(const key of enc) {
+        if(!key)continue;
+        try {
+          const text=new TextDecoder(key,{fatal:true}).decode(raw);
+          return {text:unescapeText(text),next:start+Math.ceil((pos+stride-start)/4)*4};
+        } catch (_) {}
+      }
+      return null;
+    }
+    for(let i=8;i<declared;) {
+      if(i+8>declared) { skip("truncated");break; }
+      const size=u32(i),cmd=u32(i+4),p=i+8;
+      if(size<8 || i+size>declared) {skip(cmd);break;}
+      i+=size;
+      if(cmd===1) continue;
+      if(cmd===27) {clip++; skip(cmd);continue;}
+      if(cmd===28) {if(clip)clip--;else skip(cmd);continue;}
+      if(cmd===29 || cmd===30) {
+        stack.push(m); m=null;
+        if(size===136 && stack.length<=64) {
+          const t=Array.from({length:16},(_,j)=>f64(p+8*j));
+          if(t.every(Number.isFinite) && [2,6,8,9,12,13,14].every(j=>close(t[j],0)) && close(t[15],1)) {
+            m=compose(parent,[t[0],t[4],t[1],t[5],t[3],t[7]]);
+          }
+        }
+        if(!m)skip(cmd); continue;
+      }
+      if(cmd===31){if(stack.length)m=stack.pop();else skip(cmd);continue;}
+      if(clip || !m) {skip(cmd);continue;}
+      if((cmd===14 || cmd===22) && size>=12) {
+        const raw=u32(p),n=raw&65535;
+        color=cmd===22 && raw>>>24===194 ? hex(raw) : n>0 && n<256 ? aci(n) : undefined;
+        continue;
+      }
+      if(cmd===20 && size>=12) {fill=!!u32(p);continue;}
+      if(cmd>=14 && cmd<=26 || cmd===34) {styles[cmd]=(styles[cmd]||0)+1;continue;}
+      if((cmd===6 || cmd===7 || cmd===32) && size>=12) {
+        const n=u32(p);
+        if(!n || n>250000 || 12+(n+Number(cmd===32))*24>size) {skip(cmd);continue;}
+        const points=Array.from({length:n},(_,j)=>apply(m,xy(p+4+j*24)));
+        if(!draw(n===1?"point":n===2?"line":"polyline",points,{closed:cmd===7,filled:cmd===7&&fill}))skip(cmd);
+      } else if((cmd===2 && size>=64 || cmd===4 && size>=96) && uniform(m)) {
+        const r=f64(p+24)*Math.hypot(m[0],m[1]), nz=f64(p+48);
+        if(!(r>0 && Number.isFinite(r)) || !close(Math.abs(nz),1)) {skip(cmd);continue;}
+        const c=apply(m,xy(p));
+        if(cmd===2){if(!draw("circle",[c],{r}))skip(cmd);}
+        else {
+          const a=angle(vector(m,xy(p+56))), sweep=f64(p+80)*(reflected(m)?-nz:nz);
+          if(!Number.isFinite(a+sweep) || !draw("arc",[c],{r,start:norm(sweep<0?a+sweep:a),end:norm(sweep<0?a:a+sweep)}))skip(cmd);
+        }
+      } else if((cmd===3 || cmd===5) && size>=80 && uniform(m)) {
+        const a=apply(m,xy(p)),b=apply(m,xy(p+24)),c=apply(m,xy(p+48));
+        const u=sub(b,a),v=sub(c,a),den=2*cross2(u,v);
+        if(!close(f64(p+16),f64(p+40)) || !close(f64(p+16),f64(p+64)) || !Number.isFinite(den) || Math.abs(den)<1e-14) {skip(cmd);continue;}
+        const center=add(a,times(sub(times(perpendicular(u),dot2(v,v)),times(perpendicular(v),dot2(u,u))),1/den));
+        const r=length(sub(a,center));
+        if(!Number.isFinite(r) || r<=0) {skip(cmd);continue;}
+        if(cmd===3)draw("circle",[center],{r});
+        else draw("arc",[center],{r,start:norm(angle(sub(den>0?a:c,center))),end:norm(angle(sub(den>0?c:a,center)))});
+      } else if(cmd===44 && size>=96 && uniform(m) && close(f64(p+40),1)) {
+        const major=f64(p+48), minor=f64(p+56), first=f64(p+64),last=f64(p+72),axis=f64(p+80);
+        if(!(major>=minor && minor>0 && Number.isFinite(major+minor+first+last+axis))) {skip(cmd);continue;}
+        const c=apply(m,xy(p)),start=reflected(m)?-last:first;
+        if(!draw("ellipse",[c,add(c,vector(m,times(dir(axis),major)))],{ratio:minor/major,start,end:start+span(first,last)}))skip(cmd);
+      } else if([10,11,36,38].includes(cmd) && size>=100) {
+        const second=cmd===11 || cmd===38, txt=decodedText(p+(second?72:96),i,cmd===36 || cmd===38);
+        if(!txt || second && txt.next+40>i || !close(f64(p+40),1)) {skip(cmd);continue;}
+        const h=f64(second?txt.next+8:p+72), axis=vector(m,xy(p+48)), height=h*Math.hypot(m[2],m[3]);
+        if(!(height>0 && length(axis)>0 && Number.isFinite(height+length(axis))) ||
+           !draw("text",[apply(m,xy(p))],{text:txt.text,height,rotation:angle(axis)}))skip(cmd);
+      } else if(cmd===33) {
+        const data=proxyPath(bytes,p,i,m);
+        if(!data || !draw("polyline",data.points,data.extra))skip(cmd);
+      } else if(cmd===9 && size>=16) {
+        const n=u32(p),faces=p+4+n*24;
+        if(n<3 || n>100000 || faces+4>i){skip(cmd);continue;}
+        const len=u32(faces),start=faces+4,end=start+len*4;
+        if(!len || len>300000 || end>i){skip(cmd);continue;}
+        const vertices=Array.from({length:n},(_,j)=>apply(m,xy(p+4+j*24))),paths=[];
+        let k=start;
+        while(k<end) {
+          const count=buf.getInt32(k,true);k+=4;
+          if(count<3 || count>n || k+count*4>end){k=-1;break;}
+          const path=Array.from({length:count},(_,j)=>vertices[u32(k+j*4)]);
+          if(path.some(v=>!v || !Number.isFinite(v[0]+v[1]))){k=-1;break;}
+          paths.push(path);k+=count*4;
+        }
+        if(k!==end){skip(cmd);continue;}
+        for(const path of paths)draw("polyline",path,{closed:true,approximate:true});
+        styles[9]=(styles[9]||0)+1;
+      } else if(cmd===8 && size>=16) {
+        const rows=u32(p),cols=u32(p+4),n=rows*cols;
+        if(rows<2 || cols<2 || n>100000 || n*24+16>size){skip(cmd);continue;}
+        const pts=Array.from({length:n},(_,j)=>apply(m,xy(p+8+j*24)));
+        if(pts.some(pt=>!Number.isFinite(pt[0]+pt[1]))){skip(cmd);continue;}
+        for(let j=0;j<rows;j++)draw("polyline",pts.slice(j*cols,(j+1)*cols),{closed:false,approximate:true});
+        for(let k=0;k<cols;k++)draw("polyline",Array.from({length:rows},(_,j)=>pts[j*cols+k]),{closed:false,approximate:true});
+        styles[8]=(styles[8]||0)+1;
+      } else skip(cmd);
+    }
+    if(stack.length || clip)skip("unbalanced");
+    return {count,partial:Object.keys(skipped).length>0,skipped,styles};
   }
 
   // HATCH is read-only. Keep its paths separate from editable entities: many files
@@ -586,15 +760,94 @@
     return {...hatchTopology(loops,style,budget),approximate,numericalLength};
   }
 
+  // Keep original widths and signed bulges independently of the tessellated display path.
+  function polylineData(rec, m) {
+    const classic=rec.type==="POLYLINE", closed=!!(num(rec,70)&1), pts=[], bs=[], starts=[], ends=[];
+    const scale=Math.hypot(m[0],m[1]), sign=reflected(m)?-1:1;
+    let width=num(rec,43);
+    if (classic) {
+      const first=num(rec,40), last=num(rec,41,first);
+      if (first===last) width=first;
+      for (const v of rec.children) if (v.type==="VERTEX") {
+        pts.push(pt(v)); bs.push(num(v,42)); starts.push(num(v,40,first)); ends.push(num(v,41,last));
+      }
+    } else {
+      const g=rec.groups;
+      for(let j=0;j<g.length;j+=2) {
+        const k=g[j], n=Number(g[j+1]), at=pts.length-1;
+        if(!Number.isFinite(n)) continue;
+        if(k===10) { pts.push([n,0]); bs.push(0); starts.push(0); ends.push(0); }
+        else if(at>=0) {
+          if(k===20) pts[at][1]=n;
+          else if(k===42) bs[at]=n;
+          else if(k===40) starts[at]=n;
+          else if(k===41) ends[at]=n;
+        }
+      }
+    }
+    const curved=bs.some(Boolean), same=uniform(m);
+    const points=(curved?curvedPolyline(pts,bs,closed):pts).map(p=>apply(m,p));
+    const extra={closed};
+    if (same || !curved) {
+      extra.vertices=pts.map(p=>apply(m,p)); extra.bulges=bs.map(v=>v?sign*v:0);
+    } else extra.approximate=true;
+    if (same) {
+      extra.constantWidth=width*scale;
+      if(starts.some(n=>n!==(classic?width:0)) || ends.some(n=>n!==(classic?width:0))) {
+        extra.startWidths=starts.map(v=>v*scale); extra.endWidths=ends.map(v=>v*scale);
+      }
+    } else if(width || starts.some(Boolean) || ends.some(Boolean)) extra.widthLost=true;
+    return {points,extra};
+  }
+
+  function curveVertices(e) {
+    const verts=e.vertices || e.points;
+    if (!e.vertices || verts===e.points || (verts.length===e.points.length && verts.every((v,i)=>samePoint(v,e.points[i])))) return verts;
+    if (!e.bulges?.some(Boolean)) return e.points;
+    const shown=curvedPolyline(verts,e.bulges,!!e.closed);
+    return shown.length===e.points.length && shown.every((p,i)=>samePoint(p,e.points[i])) ? verts : e.points;
+  }
+  function curveData(e) {
+    const p=curveVertices(e), original=!e.vertices || p===e.vertices;
+    const width=Number(e.constantWidth || 0);
+    if(!Number.isFinite(width) || width<0) throw new Error("多段线宽度必须为非负数。");
+    const starts=original && e.startWidths, ends=original && e.endWidths, bulges=original && e.bulges;
+    const variable=!!((starts?.length || ends?.length) && !width);
+    function fields(i,legacy) {
+      let result="";
+      if (variable || legacy && width) {
+        const start=width || starts?.[i] || 0,end=width || ends?.[i] || 0;
+        if(start<0 || end<0 || !Number.isFinite(start+end)) throw new Error("多段线顶点宽度无效。");
+        result+=pairs(40,start,41,end);
+      }
+      if (bulges?.[i]) result+=pairs(42,bulges[i]);
+      return result;
+    }
+    return {p,width,fields};
+  }
+
+  const HATCH_RECORD=Symbol("KantuDxf.hatchRecord"), OUTPUT_HATCHES=Symbol("KantuDxf.outputHatches");
+  function hatchPayload(h) {
+    const g=h[HATCH_RECORD];
+    if(!g)return null;
+    const start=g.indexOf("AcDbHatch");
+    if(start<1 || g[start-1]!==100 || g.includes(450))return null;
+    const body=g.slice(start+1);
+    if(body.includes(330) || body.includes(360))return null;
+    return body;
+  }
+
   function scene(state, doc) {
     const hatchBudget={points:2000000,comparisons:12000000};
+    const rasterBudget={bytes:64*1024*1024,pixels:32000000};
     const layers = new Map(doc.layers.map(layer => [layer.name, layer]));
     const alerts = new Set(doc.warnings), seen = new Set();
     const warn = message => alerts.add(message);
     let budget = 0, pointCount = 0, visits = 0;
-    function unsupported(rec) {
+    function unsupported(rec,context) {
       if (seen.has(rec.begin)) return;
       seen.add(rec.begin);
+      if(doc[RAW])doc.unread.push({id:idAt(rec.begin),type:rec.type,handle:clean(get(rec,5)),layer:context?.layer || nameOf(rec,8,"0"),layout:context?.layout || "Model"});
       doc.unsupported[rec.type] = (doc.unsupported[rec.type] || 0) + 1;
     }
     function unpack(root, range) {
@@ -611,7 +864,17 @@
         const index = num(rec, 62, 256), tc = num(rec, 420, -1);
         const color = tc >= 0 ? hex(tc) : !index ? inherited.color : Math.abs(index) === 256 ? undefined : aci(index);
         const hidden = inherited.hidden || !!num(rec, 60) || index < 0;
-        const common = {layer, layout};
+        const common = {layer, layout,sourceType:type};
+        if (inherited.layer) {
+          const parents=Array.from(new Set([...(inherited.parentLayers || []),inherited.layer])).filter(n=>n!==layer);
+          if(parents.length)common.parentLayers=parents;
+        }
+        const lineType=nameOf(rec,6), ltScale=num(rec,48,1);
+        if(lineType && lineType.toUpperCase()!=="BYLAYER") common.lineType=lineType.toUpperCase()==="BYBLOCK" ? inherited.lineType || "BYLAYER" : lineType;
+        if(ltScale!==1 || inherited.lineTypeScale) common.lineTypeScale=ltScale*(inherited.lineTypeScale || 1);
+        if(rec.groups.includes(1001) && rec.groups.some((v,i)=>v===1001 && clean(rec.groups[i+1]).toUpperCase()!==DIM_APP)) common.hasExternalData=true;
+        if(num(rec,30) || num(rec,31) || num(rec,38) || num(rec,210) || num(rec,220)) common.projected=true;
+        const sourceHandle=clean(get(rec,5)); if (sourceHandle) common.sourceHandle=sourceHandle;
         if (color) common.color = color;
         if (hidden) common.hidden = true;
         if (inherited.blockId) {
@@ -619,7 +882,7 @@
         }
         if (inherited.measurementId) common.measurementId = inherited.measurementId;
         function emit(kind, points, extra) {
-          if (!points.length || points.some(p => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) { unsupported(rec); return; }
+          if (!points.length || points.some(p => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) { unsupported(rec,common); return; }
           if (++budget > 750000 || (pointCount += points.length) > 4000000) throw new Error("展开图元超过 75 万个或 400 万坐标点，请拆分图纸后编辑。");
           const id = out.length ? baseId + "." + out.length : baseId;
           out.push({id, type:kind, ...common, points, ...extra});
@@ -638,15 +901,15 @@
         if (type === "LINE") emit("line", [at(10), at(11)]);
         else if (type === "POINT") emit("point", [at(10)]);
         else if (type === "LWPOLYLINE" || type === "POLYLINE") {
-          const flags = num(rec, 70), closed = !!(flags & 1), bulges = [];
-          if (type === "POLYLINE" && flags & (16 | 64)) { unsupported(rec); return; }
-          const pts = type === "LWPOLYLINE" ? vertices(rec, 10, bulges) : rec.children.filter(c => c.type === "VERTEX").map(c => {
-            bulges.push(num(c, 42)); return pt(c);
-          });
-          emit("polyline", curvedPolyline(pts, bulges, closed).map(p => apply(m, p)), {closed});
+          const flags = num(rec, 70);
+          if (type === "POLYLINE" && flags & (16 | 64)) { unsupported(rec,common); return; }
+          const {points,extra}=polylineData(rec,m);
+          emit("polyline",points,extra);
         } else if (type === "SPLINE" || type === "LEADER") {
-          const pts = type === "SPLINE" ? spline(rec, warn) : vertices(rec);
-          emit("polyline", pts.map(p => apply(m, p)), {closed:type === "SPLINE" && !!(num(rec, 70) & 3)});
+          const extra={closed:type === "SPLINE" && !!(num(rec,70)&3)};
+          const pts = type === "SPLINE" ? spline(rec,warn,20,extra,m) : vertices(rec);
+          if (type === "SPLINE" && !extra.spline) extra.approximate=true;
+          emit("polyline",pts.map(p=>apply(m,p)),extra);
         } else if (["SOLID", "TRACE", "3DFACE"].includes(type)) {
           const pts = (type === "3DFACE" ? [10,11,12,13] : [10,11,13,12]).filter(c => get(rec, c) !== "").map(at);
           if (type !== "3DFACE" && pts.length === 4 && samePoint(pts[2],pts[3])) pts.pop();
@@ -657,7 +920,7 @@
           const major = vector(m, axis), radius = length(major);
           const a = ellipse ? num(rec, 41) : num(rec, 50)*DEG, b = ellipse ? num(rec, 42, TAU) : num(rec, 51, 360)*DEG;
           const sweep = span(a,b);
-          if (!radius || !(ratio > 0)) { unsupported(rec); return; }
+          if (!radius || !(ratio > 0)) { unsupported(rec,common); return; }
           if (!uniform(m)) {
             const minor = vector(m, times(perpendicular(axis), ratio * (ellipse && num(rec,230,1) < 0 ? -1 : 1)));
             const pts = [], closed = close(sweep, TAU), count = Math.max(2, Math.ceil(sweep / (4*DEG)));
@@ -686,13 +949,16 @@
             const lift = v === 3 ? height : v === 2 ? height / 2 : 0;
             pos = sub(pos, add(times(dir(a), h === 1 || h === 4 ? width/2 : h === 2 ? width : 0), times(perpendicular(dir(a)), lift)));
           }
-          const extra = {text, height, rotation:a};
+          const extra = {text, height, rotation:a, textStyle:nameOf(rec,7,"STANDARD")};
+          if (type==="TEXT" || multi) {
+            const dim=dimensionValue(rec); if (dim) extra.kantuDim=dim;
+          }
           if (type === "ATTRIB" || type === "ATTDEF") extra.tag = nameOf(rec, 2);
           emit("text", [pos], extra);
         } else if (type === "IMAGE") {
           const pos = at(10), width = num(rec,13,1), height = num(rec,23,1);
           const path = state.images.get(clean(get(rec, 340))) || "";
-          emit("image", [pos, add(pos, times(vector(m,pt(rec,11)),width)), add(pos,times(vector(m,pt(rec,12)),height))], {path,width,height});
+          emit("image", [pos, add(pos, times(vector(m,pt(rec,11)),width)), add(pos,times(vector(m,pt(rec,12)),height))], {path,width,height,imageDef:clean(get(rec,340))});
           warn("图片只保留 DXF 外链和边界，未读取外部图片文件。");
         } else if (type === "INSERT" || type === "MINSERT" || type === "DIMENSION") {
           const name = nameOf(rec, 2), key = name.toUpperCase(), block = state.blocks.get(key);
@@ -702,7 +968,7 @@
           if (dim && (!block || !block.records.length)) {
             dimension(rec, m, emit, warn); return;
           }
-          if (!block) { unsupported(rec); warn("部分块缺少定义，已保留原引用。"); }
+          if (!block) { unsupported(rec,common); warn("部分块缺少定义，已保留原引用。"); }
           const position = dim ? [0,0] : pt(rec), rotation = dim ? 0 : num(rec,50)*DEG;
           const sx = dim ? 1 : num(rec,41,1), sy = dim ? 1 : num(rec,42,1);
           const col = dir(rotation), row = perpendicular(col), basis = [...times(col,sx), ...times(row,sy),0,0];
@@ -730,6 +996,11 @@
             for (const attr of attrs) draw(attr, compose(parent,[1,0,0,1,...offset]),context,depth+1);
           }
           path.delete(key);
+        } else if (type==="OLE2FRAME" || type==="OLEFRAME") {
+          if(!doc[RAW])return;
+          const preview=global.KantuEmbedded?.extract(rec.groups,m,rasterBudget) || {reason:"未加载嵌入图片预览模块"};
+          doc.embedded.push({...common,id:baseId+"-ole"+doc.embedded.length,...preview});
+          if(preview.reason)unsupported(rec,common);
         } else if (type === "HATCH") {
           if (!doc[RAW]) return; // The save pass reuses the original record without recomputing its loops.
           const hatch = {...common,id:baseId+"-h"+doc.hatches.length,handle:nameOf(rec,5),pattern:nameOf(rec,2),solid:num(rec,70)===1};
@@ -738,7 +1009,13 @@
             Object.assign(hatch,hatchBoundary(rec,m,hatchBudget),{valid:true});
           } catch (e) {
             if (!(e instanceof HatchError)) throw e;
-            hatch.valid=false; hatch.reason=e.message; unsupported(rec);
+            hatch.valid=false; hatch.reason=e.message; unsupported(rec,common);
+          }
+          if (!depth && hatch.valid && !num(rec,71)) hatch[HATCH_RECORD]=rec.groups;
+          hatch.associative=!!num(rec,71);
+          if(!hatch.solid && !depth && num(rec,230,1)===1) {
+            hatch.patternLines=global.KantuResources?.patternLines(rec.groups) || [];
+            hatch.patternScale=num(rec,41,1);hatch.patternAngle=num(rec,52);
           }
           doc.hatches.push(hatch);
         } else if (type === "VIEWPORT") {
@@ -746,11 +1023,15 @@
             viewCenter:pt(rec,12),target:pt(rec,17),twist:num(rec,51)*DEG,id:num(rec,69),status:num(rec,68,1),
             flags:num(rec,90),oblique:!!(num(rec,16)||num(rec,26)||num(rec,36,1)<0)});
         } else if (type === "ACAD_PROXY_ENTITY" || rec.groups.includes(310)) {
-          const result = proxy(rec,m,emit);
-          doc.proxies.push({type,layout,layer,count:result?.count || 0,partial:!result || result.partial});
-          if (!result?.count || result.partial) unsupported(rec);
+          const klass=state.classes[num(rec,91,-1)-500];
+          const source=[type,klass?.name,klass?.cpp,klass?.application].filter(Boolean).join(" ");
+          const result=proxy(rec,m,emit,doc.encoding);
+          doc.proxies.push({id:baseId,handle:sourceHandle,type,layout,layer,className:klass?.name || type,
+            tianzheng:/(?:TCH[_A-Z]|TARCH|TANGENT|天正)/i.test(source),count:result?.count || 0,
+            partial:!result || result.partial,skipped:result?.skipped || {invalid:1},styles:result?.styles || {}});
+          if (!result?.count || result.partial) unsupported(rec,common);
           warn("代理对象仅提取可读的基础图形，未还原天正等专有对象的参数、样式或语义。");
-        } else if (type !== "SEQEND") unsupported(rec);
+        } else if (type !== "SEQEND") unsupported(rec,common);
       }
       draw(root, I, {}, 0);
       return out;
@@ -793,7 +1074,9 @@
     const layers = state.layers.map(({layer}) => ({...layer}));
     if (!layers.some(l => l.name === "0")) layers.unshift({name:"0",color:aci(7),visible:true,locked:false});
     return {entities:[], layers, unit:unitNames[state.units] || "", version:state.version, encoding,
-      layouts:[], blocks:Object.create(null), inserts:[], hatches:[], viewports:[], xrefs:[], proxies:[], warnings, unsupported:Object.create(null)};
+      textStyles:state.styles.map(({rec,...style})=>style),
+      lineTypes:state.lineTypes.map(t=>({...t,pattern:t.pattern.slice()})),lineTypeScale:state.lineTypeScale,embedded:[],
+      layouts:[], blocks:Object.create(null), inserts:[], hatches:[], viewports:[], xrefs:[], proxies:[], unread:[], warnings, unsupported:Object.create(null)};
   }
   function parse(input) {
     const warnings = [], {text, encoding} = decode(input, warnings), state = info(text, warnings);
@@ -892,7 +1175,7 @@
     for (let i = 0; i < g.length; i += 2) {
       const code = g[i], value = g[i+1];
       if (!inserted && (code >= 1000 || code === 100 && !["AcDbEntity","AcDbSymbolTableRecord","AcDbLayerTableRecord"].includes(clean(value)))) {
-        for (const key of [8,60,62,420,67,410]) {
+        for (const key of [8,6,48,60,62,420,67,410]) {
           if (!pending.has(key) || g.includes(key)) continue;
           if (pending.get(key) != null) output.push(key,pending.get(key));
           pending.delete(key);
@@ -910,10 +1193,46 @@
     for (let i = 0; i < output.length; i += 2) s += pairs(output[i],output[i+1]);
     return s + extra + rest;
   }
+  // Preserve other applications’ XDATA and replace only the KANTU_DIM group.
+  const DIM_APP="KANTU_DIM";
+  function dimData(value) {
+    if(!value) return [];
+    if(typeof value!=="string" || value.length>4096 || /[^\x20-\x7e]/.test(value)) throw new Error("关联标注数据须为 4096 字节以内的可打印 ASCII 文本。");
+    const data=[1001,DIM_APP];
+    for(let i=0;i<value.length;i+=240) data.push(1000,value.slice(i,i+240));
+    return data;
+  }
+  function dimensionValue(rec) {
+    const g=rec.groups;
+    for(let i=0;i<g.length;i+=2) if(g[i]===1001 && clean(g[i+1]).toUpperCase()===DIM_APP) {
+      let result="";
+      for(let k=i+2;k<g.length && g[k]===1000;k+=2) {
+        result+=g[k+1]; if(result.length>4096) return "";
+      }
+      return result;
+    }
+    return "";
+  }
+  function withDimension(rec,value) {
+    let skip=false;
+    const groups=[];
+    for(let i=0;i<rec.groups.length;i+=2) {
+      const k=rec.groups[i],v=rec.groups[i+1];
+      if(k===1001) skip=clean(v).toUpperCase()===DIM_APP;
+      if(k<1000) skip=false;
+      if(!skip)groups.push(k,v);
+    }
+    groups.push(...dimData(value));
+    return {...rec,groups};
+  }
+
   function stylePatch(old, e, state) {
     const edit = new Map();
     if (old.layer !== (e.layer || "0")) edit.set(8,e.layer || "0");
     if (!!old.hidden !== !!e.hidden) edit.set(60,e.hidden ? 1 : 0);
+    if(old.lineType!==e.lineType)edit.set(6,e.lineType || "BYLAYER");
+    if(old.textStyle!==e.textStyle)edit.set(7,e.textStyle || "STANDARD");
+    if(old.lineTypeScale!==e.lineTypeScale)edit.set(48,e.lineTypeScale || 1);
     if (old.color !== e.color) {
       const color = rgb(e.color);
       edit.set(62,e.color ? nearest(color) : null);
@@ -942,7 +1261,8 @@
     for (let i = 0; i < old.length; i++) {
       const a = old[i], b = now[i];
       if (a.type !== b.type || a.layout !== (b.layout || "Model")) return false;
-      if (a.color !== b.color || a.layer !== (b.layer || "0") || !!a.hidden !== !!b.hidden) sameStyle = false;
+      if (a.color !== b.color || a.layer !== (b.layer || "0") || !!a.hidden !== !!b.hidden ||
+          a.lineType!==b.lineType || a.lineTypeScale!==b.lineTypeScale || a.textStyle!==b.textStyle) sameStyle = false;
       if (a.text !== b.text) {
         if (a.tag && rec.type === "INSERT") attrEdits.set(a.tag,b.text);
         else sameShape = false;
@@ -950,7 +1270,14 @@
       if (shape.some(k => a[k] !== b[k]) || a.points.length !== b.points.length ||
         a.points.some((p,j) => !close(p[0]+dx,b.points[j][0]) || !close(p[1]+dy,b.points[j][1]))) sameShape = false;
     }
-    if (sameShape && sameStyle && !moved && !attrEdits.size) return null;
+    const dimChanged=old.some((a,i)=>(a.kantuDim || "")!==(now[i].kantuDim || ""));
+    if (dimChanged && state.modern) {
+      if (rec.type!=="TEXT" && rec.type!=="MTEXT") return false;
+      rec=withDimension(rec,now[0].kantuDim);
+    }
+    const widthChanged=old.some((a,i)=>(a.constantWidth || 0)!==(now[i].constantWidth || 0));
+    if (widthChanged && (rec.type!=="POLYLINE" && rec.type!=="LWPOLYLINE")) return false;
+    if (sameShape && sameStyle && !moved && !attrEdits.size && !dimChanged && !widthChanged) return null;
     if (num(rec,210) || num(rec,220) || old[0].proxy) return false;
     if (rec.type === "INSERT" || rec.type === "MINSERT") {
       if (!sameShape || !sameStyle) return false;
@@ -965,9 +1292,26 @@
     }
     if (rec.type === "DIMENSION" || old.length !== 1) return false;
     const a = old[0], b = now[0], changes = stylePatch(a,b,state);
+    if (widthChanged) {
+      const width=curveData(b).width;
+      if (rec.type==="POLYLINE") { changes.set(40,width); changes.set(41,width); }
+      else {
+        const groups=[];
+        for(let i=0;i<rec.groups.length;i+=2) {
+          const k=rec.groups[i];
+          if(k===40 || k===41 || k===43)continue;
+          groups.push(k,rec.groups[i+1]);
+          if(k===90)groups.push(43,String(width));
+        }
+        rec={...rec,groups};
+      }
+    }
     if (sameShape) {
       let s = moveRecord(rec,dx,dy,changes);
-      for (const child of rec.children || []) s += moveRecord(child,dx,dy);
+      for (const child of rec.children || []) {
+        const widths=widthChanged && child.type==="VERTEX" ? new Map([[40,b.constantWidth || 0],[41,b.constantWidth || 0]]) : undefined;
+        s+=moveRecord(child,dx,dy,widths);
+      }
       return s;
     }
     if (num(rec,230,1) < 0) return false;
@@ -1021,7 +1365,9 @@
       const paper = layout !== "Model" ? pairs(67,1) + (state.modern ? pairs(410,layout) : "") : "";
       const rgbValue = rgb(e.color);
       const style = e.color ? pairs(62,nearest(rgbValue)) + (state.trueColor ? pairs(420,rgbValue) : "") : "";
-      return pairs(0,type) + s + paper + pairs(8,e.layer || "0") + style + (e.hidden ? pairs(60,1) : "");
+      const line=e.lineType ? pairs(6,e.lineType) : "";
+      return pairs(0,type) + s + paper + pairs(8,e.layer || "0") + style + line +
+        (e.lineTypeScale && e.lineTypeScale!==1?pairs(48,e.lineTypeScale):"") + (e.hidden ? pairs(60,1) : "");
     }
     function image(e) {
       if (!state.modern || !e.path || /^data:|^blob:/i.test(e.path)) throw new Error("图像外链要求 2000 或更新版 DXF 和有效的文件路径。");
@@ -1064,28 +1410,90 @@
           return header(e,"SOLID") + subclass("Trace") + point + pairAt(11,p[1]) + pairAt(12,p[3] || p[2]) + pairAt(13,p[2]);
         }
         if (e.filled) warn("复杂填充图形仅按边界线导出。");
+        if(state.modern && e.spline && !e.approximate) {
+          const c=e.spline, pts=c.controlPoints;
+          const rational=c.weights.some(w=>w!==1);
+          const flags=(c.closed?1:0)|(c.periodic?2:0)|(rational?4:0)|8;
+          let s=header(e,"SPLINE")+subclass("Spline")+pairs(210,0,220,0,230,1,70,flags,71,c.degree,72,c.knots.length,73,pts.length,74,0);
+          for(const k of c.knots) s+=pairs(40,k);
+          if(rational) for(const w of c.weights) s+=pairs(41,w);
+          for(const v of pts) s+=pairAt(10,v)+pairs(30,0);
+          return s;
+        }
+        const data=curveData(e);
         if (state.modern) {
-          let out = header(e,"LWPOLYLINE") + subclass("Polyline") + pairs(90,p.length,70,e.closed ? 1 : 0);
-          for (const pt of p) out += pairAt(10,pt);
+          let out=header(e,"LWPOLYLINE")+subclass("Polyline")+pairs(90,data.p.length,70,e.closed?1:0);
+          if(data.width) out+=pairs(43,data.width);
+          data.p.forEach((v,i)=>{out+=pairAt(10,v)+data.fields(i,false);});
           return out;
         }
-        let out = header(e,"POLYLINE") + pairs(66,1,10,0,20,0,30,0,70,e.closed ? 1 : 0);
-        for (const pt of p) out += header(e,"VERTEX") + pairAt(10,pt) + pairs(30,0,70,0);
+        let out=header(e,"POLYLINE")+pairs(66,1,10,0,20,0,30,0,70,e.closed?1:0);
+        if(data.width) out+=pairs(40,data.width,41,data.width);
+        data.p.forEach((v,i)=>{out+=header(e,"VERTEX")+pairAt(10,v)+pairs(30,0,70,0)+data.fields(i,true);});
         return out + header(e,"SEQEND");
       }
       if (e.type === "text") {
+        const xdata=state.modern ? pairs(...dimData(e.kantuDim)) : "";
+        const textStyle=e.textStyle ? pairs(7,e.textStyle) : "";
         const height = e.height || 2.5, degrees = (e.rotation || 0)/DEG, value = String(e.text ?? "");
         if (/[\r\n]/.test(value) || value.length > 240) {
-          if (state.modern) return header(e,"MTEXT") + subclass("MText") + point + pairs(40,height,71,7) + mtext(value) + pairs(50,degrees);
+          if (state.modern) return header(e,"MTEXT") + subclass("MText") + point + pairs(40,height,71,7) + mtext(value) + textStyle + pairs(50,degrees) + xdata;
           if (/[\r\n]/.test(value)) {
             const axis = perpendicular(dir(e.rotation || 0));
             return value.split(/\r\n?|\n/).map((text,j) => entity({...e,text,points:[sub(a,times(axis,j*height*1.3))]})).join("");
           }
         }
-        return header(e,"TEXT") + subclass("Text") + point + pairs(40,height,1,value,50,degrees) + subclass("Text");
+        return header(e,"TEXT") + subclass("Text") + point + pairs(40,height,1,value,50,degrees) + textStyle + subclass("Text") + xdata;
       }
       if (e.type === "image") return image(e);
       throw new Error("未识别的新增图元类型：" + e.type);
+    }
+    function textStyles(doc,patch) {
+      const known=new Map(state.styles.map(item=>[item.name.toUpperCase(),item]));
+      const table=state.styleTable, missing=[];
+      for (const item of doc.textStyles || []) {
+        const other=known.get(item.name.toUpperCase());
+        if (!other) {missing.push(item);continue;}
+        if (item.font!==other.font || item.bigFont!==other.bigFont) {
+          const rec=other.rec;
+          patch(rec.begin,rec.end,modify(rec,new Map([[3,item.font || ""],[4,item.bigFont || ""]])));
+        }
+      }
+      if(!missing.length)return;
+      const id=table?get(table,5):state.modern?handle():"";
+      let rows="";
+      for (const item of missing) {
+        rows+=pairs(0,"STYLE")+(state.modern?pairs(5,handle())+owner(id)+subclass("SymbolTableRecord")+subclass("TextStyleTableRecord"):"");
+        rows+=pairs(2,item.name,70,0,40,0,41,1,50,0,71,0,42,2.5,3,item.font || "",4,item.bigFont || "");
+      }
+      if(table && state.styleEnd!=null) {
+        patch(table.begin,table.end,modify(table,new Map([[70,state.styles.length+missing.length]])));
+        patch(state.styleEnd,state.styleEnd,rows);
+      } else {
+        const data=pairs(0,"TABLE",2,"STYLE")+(state.modern?pairs(5,id,330,"0")+subclass("SymbolTable"):"")+pairs(70,missing.length)+rows+pairs(0,"ENDTAB");
+        if(state.tablesEnd!=null)patch(state.tablesEnd,state.tablesEnd,data);
+        else patch(state.entitiesStart,state.entitiesStart,pairs(0,"SECTION",2,"TABLES")+data+pairs(0,"ENDSEC"));
+      }
+    }
+    function lineTypes(doc,patch) {
+      const known=new Set(state.lineTypes.map(t=>t.name.toUpperCase()));
+      const missing=(doc.lineTypes || []).filter(t=>!known.has(t.name.toUpperCase()) && !t.complex && !t.invalid && t.pattern.length<=512);
+      if (!missing.length)return;
+      const table=state.lineTypeTable,id=table?get(table,5):state.modern?handle():"";
+      let body="";
+      for(const t of missing) {
+        body+=pairs(0,"LTYPE")+(state.modern?pairs(5,handle())+owner(id)+subclass("SymbolTableRecord")+subclass("LinetypeTableRecord"):"");
+        body+=pairs(2,t.name,70,0,3,t.description || "",72,65,73,t.pattern.length,40,t.pattern.reduce((s,n)=>s+Math.abs(n),0));
+        for(const n of t.pattern)body+=pairs(49,n)+(state.modern?pairs(74,0):"");
+      }
+      if(table && state.lineTypeEnd!=null) {
+        patch(table.begin,table.end,modify(table,new Map([[70,state.lineTypes.length+missing.length]])));
+        patch(state.lineTypeEnd,state.lineTypeEnd,body);
+      } else {
+        const data=pairs(0,"TABLE",2,"LTYPE")+(state.modern?pairs(5,id,330,"0")+subclass("SymbolTable"):"")+pairs(70,missing.length)+body+pairs(0,"ENDTAB");
+        if(state.tablesEnd!=null)patch(state.tablesEnd,state.tablesEnd,data);
+        else patch(state.entitiesStart,state.entitiesStart,pairs(0,"SECTION",2,"TABLES")+data+pairs(0,"ENDSEC"));
+      }
     }
     function layers(doc, patch) {
       const defined = new Map(state.layers.map(ref => [ref.layer.name,ref]));
@@ -1096,14 +1504,17 @@
       let tableId = table ? get(table,5) : "";
       for (const [name,layer] of wanted) {
         const old = defined.get(name), visible = layer.visible !== false, locked = !!layer.locked;
-        if (old && old.layer.visible === visible && old.layer.locked === locked && old.layer.color === layer.color) continue;
+        const lineType=layer.lineType || "CONTINUOUS",frozen=!!layer.frozen;
+        if (old && old.layer.visible === visible && old.layer.locked === locked && old.layer.color === layer.color &&
+            (old.layer.lineType || "CONTINUOUS")===lineType && !!old.layer.frozen===frozen) continue;
         const color = rgb(layer.color), index = nearest(color) * (visible ? 1 : -1);
         if (old) {
           const {rec} = old, edit = new Map();
           let flags = num(rec,70);
-          if (visible) flags &= ~1;
+          if (frozen) flags |= 1; else flags &= ~1;
           if (locked) flags |= 4; else flags &= ~4;
           edit.set(70,flags);
+          if ((old.layer.lineType || "CONTINUOUS")!==lineType) edit.set(6,lineType);
           if (layer.color !== old.layer.color) { edit.set(62,index); if (state.trueColor) edit.set(420,color); }
           else edit.set(62,Math.abs(num(rec,62,7)) * (visible ? 1 : -1));
           patch(rec.begin,rec.end,modify(rec,edit));
@@ -1111,7 +1522,7 @@
           if (state.text && state.implicitLayers?.has(name) && state.implicitLayers.get(name) === JSON.stringify(layer)) continue;
           if (state.modern && !tableId) tableId = handle();
           added += pairs(0,"LAYER") + (state.modern ? pairs(5,handle()) + owner(tableId) + subclass("SymbolTableRecord") + subclass("LayerTableRecord") : "") +
-            pairs(2,name,70,locked ? 4 : 0,62,index) + (state.trueColor ? pairs(420,color) : "") + pairs(6,"CONTINUOUS");
+            pairs(2,name,70,(locked ? 4 : 0) | (frozen ? 1 : 0),62,index) + (state.trueColor ? pairs(420,color) : "") + pairs(6,lineType);
           count++;
         }
       }
@@ -1125,8 +1536,49 @@
         else patch(state.entitiesStart,state.entitiesStart,pairs(0,"SECTION",2,"TABLES")+section+pairs(0,"ENDSEC"));
       }
     }
-    function finish(doc, patch, ref) {
-      if (ref) {
+    function addBlock(doc,patch,{definition,placement}) {
+      const {name,base,entities}=definition, key=name.toUpperCase(), existing=state.blocks.get(key);
+      const {point,scale,rotation,layer,layout}=placement;
+      if(existing && !placement.reuse) throw new Error("已有同名块，请改名或明确复用现有定义。");
+      if(!existing) {
+        if(!entities.length) throw new Error("块定义没有基础图元。");
+        const zero={layer:"0",layout:"Model"};
+        if(state.modern) {
+          const table=state.blockTable, control=table?get(table,5):handle();
+          blockOwner=handle();
+          const record=pairs(0,"BLOCK_RECORD",5,blockOwner)+owner(control)+subclass("SymbolTableRecord")+subclass("BlockTableRecord")+pairs(2,name,70,0,280,1,281,0);
+          if(table && state.blockTableEnd!=null) {
+            patch(table.begin,table.end,modify(table,new Map([[70,state.records.size+1]])));
+            patch(state.blockTableEnd,state.blockTableEnd,record);
+          } else {
+            const data=pairs(0,"TABLE",2,"BLOCK_RECORD",5,control,330,"0",100,"AcDbSymbolTable",70,1)+record+pairs(0,"ENDTAB");
+            if(state.tablesEnd!=null)patch(state.tablesEnd,state.tablesEnd,data);
+            else patch(state.entitiesStart,state.entitiesStart,pairs(0,"SECTION",2,"TABLES")+data+pairs(0,"ENDSEC"));
+          }
+        }
+        let body=header(zero,"BLOCK")+subclass("BlockBegin")+pairs(2,name,70,0)+pairAt(10,base)+pairs(30,0,3,name,1,"");
+        for(const e of entities)body+=entity({...e,layout:"Model"});
+        body+=header(zero,"ENDBLK")+subclass("BlockEnd");
+        blockOwner="";
+        if(state.blocksEnd!=null)patch(state.blocksEnd,state.blocksEnd,body);
+        else patch(state.entitiesStart,state.entitiesStart,pairs(0,"SECTION",2,"BLOCKS")+body+pairs(0,"ENDSEC"));
+      }
+      const location=state.ranges.find(range=>range.layout===layout)?.end ?? state.end;
+      const insert=header({layer,layout},"INSERT")+subclass("BlockReference")+pairs(2,existing?.name || name)+pairAt(10,point)+pairs(30,0,41,scale,42,scale,43,scale,50,rotation/DEG);
+      patch(location,location,insert);
+    }
+
+    function finish(doc, patch, ref, block) {
+      if (block) addBlock(doc,patch,block);
+      if (ref?.imageDef) {
+        const def=state.imageDefs.get(ref.imageDef);
+        if(!def)throw new Error("找不到原图片定义。");
+        patch(def.begin,def.end,modify(def,new Map([[1,ref.path]])));
+      } else if (ref?.bindCached) {
+        for(const b of state.blocks.values()) if((b.flags&12 || b.path) && b.records.length) {
+          patch(b.header.begin,b.header.end,modify(b.header,new Map([[1,""],[70,b.flags&~124]])));
+        }
+      } else if (ref) {
         const b = state.blocks.get(ref.name.toUpperCase());
         if (!b || !(b.flags & 12 || b.path)) throw new Error("无法找到原始外部参照。");
         const edits = new Map();
@@ -1136,7 +1588,7 @@
         } else {
           const items = ref.source.entities.filter(e => (e.layout || "Model") === "Model");
           if (!items.length) throw new Error("所选参照没有可绑定的模型空间图元。");
-          edits.set(1,""); edits.set(70,b.flags & ~124);
+          edits.set(1,ref.path || ""); edits.set(70,ref.path ? b.flags|4|32 : b.flags & ~124);
           blockOwner = b.owner || state.records.get(b.name.toUpperCase()) || "";
           const content = items.map(e => entity(e)).join("");
           blockOwner = "";
@@ -1146,7 +1598,40 @@
         }
         patch(b.header.begin,b.header.end,modify(b.header,edits));
       }
+      if(doc[OUTPUT_HATCHES]?.length) {
+        let data="";
+        for(const h of doc[OUTPUT_HATCHES]) {
+          data+=header(h,"HATCH")+subclass("Hatch");
+          const raw=hatchPayload(h);
+          if(raw) {
+            for(let j=0;j<raw.length && raw[j]<1000;j+=2) data+=pairs(raw[j],raw[j+1]);
+            continue;
+          }
+          data+=pairs(10,0,20,0,30,0,210,0,220,0,230,1,2,"SOLID",70,1,71,0,91,h.loops.length);
+          for(const loop of h.loops) {
+            data+=pairs(92,loop.depth===0?3:loop.depth===1?18:2,72,0,73,1,93,loop.points.length);
+            for(const p of loop.points) data+=pairAt(10,p);
+            data+=pairs(97,0);
+          }
+          data+=pairs(75,h.style,76,1,98,0);
+        }
+        patch(state.end,state.end,data);
+      }
+      textStyles(doc,patch);
+      lineTypes(doc,patch);
       layers(doc,patch);
+      if (state.modern && !state.dimApp && doc.entities.some(e=>e.type==="text" && e.kantuDim)) {
+        const t=state.appTable,id=t ? get(t,5) : handle();
+        const row=pairs(0,"APPID",5,handle())+owner(id)+subclass("SymbolTableRecord")+subclass("RegAppTableRecord")+pairs(2,DIM_APP,70,0);
+        if(t && state.appEnd!=null) {
+          patch(t.begin,t.end,modify(t,new Map([[70,num(t,70)+1]])));
+          patch(state.appEnd,state.appEnd,row);
+        } else {
+          const full=pairs(0,"TABLE",2,"APPID",5,id,330,"0",100,"AcDbSymbolTable",70,1)+row+pairs(0,"ENDTAB");
+          if(state.tablesEnd!=null) patch(state.tablesEnd,state.tablesEnd,full);
+          else patch(state.entitiesStart,state.entitiesStart,pairs(0,"SECTION",2,"TABLES")+full+pairs(0,"ENDSEC"));
+        }
+      }
       if (objects) {
         const dict = state.dictionaries.get(dictionary);
         const rootEntry = pairs(3,"ACAD_IMAGE_DICT",350,dictionary);
@@ -1161,15 +1646,18 @@
         else patch(state.eof,state.eof,pairs(0,"SECTION",2,"OBJECTS") + out + objects + pairs(0,"ENDSEC"));
       }
       const units = unitNames.indexOf(doc.unit);
-      if (state.header && (state.seed !== seed || (units >= 0 && units !== state.units))) {
+      const ltScale=doc.lineTypeScale || 1;
+      if (state.header && (state.seed !== seed || (units >= 0 && units !== state.units) || ltScale!==state.lineTypeScale)) {
         const g = state.header.groups;
-        let s = pairs(0,"SECTION"), haveUnits = false;
+        let s = pairs(0,"SECTION"), haveUnits = false,haveScale=false;
         for (let i = 0; i < g.length; i += 2) {
           const name = i >= 2 && g[i-2] === 9 ? clean(g[i-1]) : "";
           if (name === "$INSUNITS") haveUnits = true;
+          if(name==="$LTSCALE") {haveScale=true;s+=pairs(g[i],ltScale);continue;}
           s += pairs(g[i], name === "$HANDSEED" ? seed.toString(16).toUpperCase() : name === "$INSUNITS" && units >= 0 ? units : g[i+1]);
         }
         if (!haveUnits && units > 0) s += pairs(9,"$INSUNITS",70,units);
+        if(!haveScale && ltScale!==1)s+=pairs(9,"$LTSCALE",40,ltScale);
         patch(state.header.begin,state.header.end,s);
       }
     }
@@ -1220,12 +1708,19 @@
     const blank = legacy ? pairs(0,"SECTION",2,"HEADER",9,"$ACADVER",1,version,9,"$DWGCODEPAGE",3,"ANSI_1252",0,"ENDSEC",
       0,"SECTION",2,"ENTITIES",0,"ENDSEC",0,"EOF") : template().replace("AC1021",version);
     const copy = parse(blank); copy.unit = doc.unit; copy.layers = doc.layers.map(l => ({...l}));
+    copy.textStyles=doc.textStyles || [];
+    copy.lineTypeScale=doc.lineTypeScale || 1;
+    const invalidLines=new Set((doc.lineTypes || []).filter(t=>t.invalid || t.complex).map(t=>t.name.toUpperCase()));
+    copy.lineTypes=(doc.lineTypes || []).filter(t=>!invalidLines.has(t.name.toUpperCase()));
+    for(const l of copy.layers)if(l.lineType && invalidLines.has(l.lineType.toUpperCase()))l.lineType="CONTINUOUS";
     copy.warnings.push("兼容版按可编辑图元重建，块和标注拆分，未解析对象及扩展数据不随副本导出。");
-    if (doc.hatches?.length) copy.warnings.push("兼容副本不保留 HATCH 原始填充，请用 DXF 原格式保存。");
+    if (!legacy && options.keepHatches) copy[OUTPUT_HATCHES]=(doc.hatches||[]).filter(h=>h.valid && (!selected || selected.has(h.layout)));
+    else if (doc.hatches?.length) copy.warnings.push("兼容副本不保留 HATCH 原始填充，请用 DXF 原格式保存。");
     if (legacy) copy.warnings.push("R12 不保留多布局名称，椭圆和图片改用边界线，颜色使用索引色。");
     for (const e of doc.entities) {
       if (selected && !selected.has(e.layout || "Model")) continue;
       if (legacy && e.type === "image") copy.entities.push({...e,type:"polyline",closed:true,points:sample(e).slice(0,-1)});
+      else if(e.lineType && invalidLines.has(e.lineType.toUpperCase()))copy.entities.push({...e,lineType:"CONTINUOUS"});
       else copy.entities.push(e);
     }
     const result = write(copy);
@@ -1248,6 +1743,7 @@
     const baseline = emptyDoc(state,"string",[]), {unpack} = scene(state,baseline);
     for (const range of state.ranges) for (const rec of series(records(state.text, range.begin,range.end))) {
       if (selected && !selected.has(layoutFor(state,rec,range))) { patch(rec.begin,rec.end,""); continue; }
+      if(options?.replaceHatch && rec.type==="HATCH" && idAt(rec.begin)===options.replaceHatch){patch(rec.begin,rec.end,"");continue;}
       const old = unpack(rec,range);
       if (!old.length) continue; // unsupported records are never inferred to be deletions
       const now = [];
@@ -1262,6 +1758,7 @@
         let replacement = "";
         for (const item of now) replacement += entity(item);
         patch(rec.begin,rec.end,replacement);
+        options?.onLoss?.({id:idAt(rec.begin),type:rec.type,handle:nameOf(rec,5),layer:old[0].layer,layout:old[0].layout},"拆分","编辑改变原对象结构，改由基础图元写出");
         warn("部分修改过的 " + rec.type + " 已改用基础图元保存，原块定义仍保留。请核对样式及关联关系。");
       }
     }
@@ -1273,7 +1770,7 @@
       additions.set(at,(additions.get(at) || "") + entity(e));
     }
     for (const [pos,value] of additions) patch(pos,pos,value);
-    finish(doc,patch,options?.reference);
+    finish(doc,patch,options?.reference,options?.block);
     let result = state.text;
     if (changes.length) {
       changes.sort((a,b) => a.begin - b.begin || a.end - b.end);
@@ -1296,9 +1793,196 @@
     const current = parse(write({...doc,warnings:[]}));
     return parse(write(current,{reference:{name,source}}));
   }
+  // Resource tools create a standard non-associative HATCH. Keep all other source records in place.
+  function applyPattern(doc,target,definition) {
+    const state=doc[RAW];
+    if(!state?.modern)throw new Error("旧版图纸请先另存为 DXF 2000 或更新版本并重新打开。");
+    const g=[100,"AcDbHatch",10,0,20,0,30,0,210,0,220,0,230,1,2,definition.name,70,0,71,0];
+    const original=target[HATCH_RECORD];
+    let replaceHatch="", style=0;
+    if(target.loops) {
+      if(!original || target.associative || target.blockId || !target.valid || target.hasExternalData || original.includes(450))
+        throw new Error("关联、块内、渐变或含扩展数据的填充不能直接替换。");
+      const start=original.indexOf(91),end=original.indexOf(75,start);
+      if(start<0 || end<0 || num({groups:original},230,1)!==1 || num({groups:original},30)!==0)throw new Error("仅支持 XY 平面完整填充。");
+      g.push(91,original[start+1]);
+      for(let i=start+2;i<end;i++)g.push(original[i]);
+      replaceHatch=target.id.split("-h")[0];style=target.style;
+    } else if(target.type==="circle") {
+      g.push(91,1,92,1,93,1,72,2,10,target.points[0][0],20,target.points[0][1],40,target.r,50,0,51,360,73,1,97,0);
+    } else if(target.type==="polyline" && target.closed) {
+      const vertices=curveVertices(target), bulges=vertices===target.vertices || !target.vertices?target.bulges:undefined;
+      g.push(91,1,92,3,72,bulges?.some(Boolean)?1:0,73,1,93,vertices.length);
+      for(let i=0;i<vertices.length;i++) {
+        g.push(10,vertices[i][0],20,vertices[i][1]);if(bulges?.[i])g.push(42,bulges[i]);
+      }
+      g.push(97,0);
+    } else throw new Error("请选择闭合多段线、圆或独立填充。");
+    g.push(75,style,76,2,52,definition.angle,41,definition.scale,77,0,78,definition.lines.length);
+    for(const line of definition.lines) {
+      g.push(53,line.angle,43,line.origin[0],44,line.origin[1],45,line.offset[0],46,line.offset[1],79,line.dash.length);
+      for(const value of line.dash)g.push(49,value);
+    }
+    g.push(98,0);
+    const groups=g.map((value,i)=>i%2?printable(value):value);
+    const shape=hatchBoundary({groups},I,{points:2000000,comparisons:12000000});
+    const fill={layer:target.layer || "0",layout:target.layout || "Model",color:target.color,[HATCH_RECORD]:groups};
+    const changed=parse(write({...doc,[OUTPUT_HATCHES]:[fill],warnings:[]},{replaceHatch}));
+    const added=changed.hatches.find(h=>h.valid && h.pattern===definition.name && h.layer===fill.layer && h.layout===fill.layout &&
+      h.patternLines?.length===definition.lines.length && Math.abs(h.area-shape.area)<=Math.max(1,shape.area)*1e-8);
+    if(!added || changed.hatches.length!==doc.hatches.length+(replaceHatch?0:1))throw new Error("填充写入后校验未通过，原图未修改。");
+    return changed;
+  }
+
+  function renameLayer(doc,oldName,newName) {
+    const before=clean(oldName), after=clean(newName), key=before.toUpperCase();
+    if(!before || !after || after.length>255 || /[\\/:;*?"<>|`,=\x00-\x1f]/.test(after))throw new Error("图层名称无效。");
+    if(!doc.layers.some(l=>l.name.toUpperCase()===key))throw new Error("未找到需要改名的图层。");
+    if(key==="0" || key==="DEFPOINTS")throw new Error("保留图层不能改名。");
+    if(doc.layers.some(l=>l.name.toUpperCase()===after.toUpperCase() && l.name.toUpperCase()!==key))throw new Error("已有同名图层。");
+    if(before===after)return doc;
+    const current=parse(write({...doc,warnings:[]})),state=current[RAW], chunks=[];
+    const name=state.utf8?after:after.replace(/[^\x00-\x7f]/g,c=>"\\U+"+c.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0"));
+    let prev=0;
+    for(const rec of records(state.text)) {
+      const g=rec.groups; let changed=false;
+      for(let i=0;i<g.length;i+=2) {
+        if(g[i]!==8 && g[i]!==1003 && !(rec.type==="LAYER" && g[i]===2))continue;
+        if(unescapeText(clean(g[i+1])).toUpperCase()===key) {g[i+1]=name; changed=true;}
+      }
+      if(!changed)continue;
+      chunks.push(state.text.slice(prev,rec.begin),pairs(0,rec.type));
+      for(let i=0;i<g.length;i+=2)chunks.push(pairs(g[i],g[i+1]));
+      prev=rec.end;
+    }
+    chunks.push(state.text.slice(prev));
+    const next=parse(chunks.join(""));
+    if(!next.layers.some(l=>l.name===after))throw new Error("图层改名后读回校验失败。");
+    return next;
+  }
+
+  function blockDefinition(doc,name) {
+    const state=doc[RAW], b=state?.blocks.get(clean(name).toUpperCase());
+    if(!b || /^[*$](?:MODEL|PAPER)_SPACE/i.test(b.name)) throw new Error("找不到块定义。");
+    const temp=emptyDoc(state,doc.encoding,[]), reader=scene(state,temp);
+    const reference={type:"INSERT",begin:0,children:[],groups:[2,b.name,10,String(b.base[0]),20,String(b.base[1])]};
+    const entities=reader.unpack(reference,{layout:"Model"}).map(e=>{
+      const {id,block,blockId,attributes,sourceHandle,...geometry}=e; return geometry;
+    });
+    return {name:b.name,base:b.base.slice(),entities,layers:temp.layers.map(l=>({...l})),unsupported:{...temp.unsupported}};
+  }
+  function insertBlock(doc,definition,placement={}) {
+    const name=clean(definition?.name), base=definition?.base || [0,0], point=placement.point || [0,0];
+    const scale=placement.scale ?? 1, rotation=placement.rotation ?? 0;
+    if(!name || name.length>255 || /[\\/:;*?"<>|`,=\x00-\x1f]/.test(name))throw new Error("块名不能为空或包含特殊符号。");
+    if(![...base,...point,scale,rotation].every(Number.isFinite) || base.length!==2 || point.length!==2 || scale<=0)throw new Error("块插入坐标或比例无效。");
+    const remove=new Set(placement.removeIds || []),entities=doc.entities.filter(e=>!remove.has(e.id));
+    const original=parse(write({...doc,entities,warnings:[]})), layers=new Map(original.layers.map(l=>[l.name,l]));
+    const layer=placement.layer || "0", layout=placement.layout || "Model";
+    const items=definition.entities || [];
+    const sourceLayers=new Map((definition.layers || []).map(l=>[l.name,l]));
+    const ensure=n=>{if(!layers.has(n))layers.set(n,{name:n,color:aci(7),visible:true,locked:false,...sourceLayers.get(n)});};
+    ensure(layer); if(!placement.reuse || !original.blocks[name]) for(const e of items)ensure(e.layer || "0");
+    original.layers=Array.from(layers.values());
+    const inserted=parse(write(original,{block:{definition:{name,base,entities:items},placement:{...placement,point,layer,layout,scale,rotation}}}));
+    if(!inserted.inserts.some(r=>r.name.toUpperCase()===name.toUpperCase()))throw new Error("块插入后读回失败。");
+    return inserted;
+  }
+
+  function reconnect(doc,name,source,path) {
+    if(!source?.entities || !clean(path))throw new Error("重连需要可读取的图纸和参照路径。");
+    const current=parse(write({...doc,warnings:[]}));
+    return parse(write(current,{reference:{name,source,path:clean(path)}}));
+  }
+  function imagePath(doc,handle,path) {
+    if(!clean(path) || /^(?:data|blob|javascript):/i.test(clean(path)))throw new Error("请填写有效的外链文件路径。");
+    const base=parse(write({...doc,warnings:[]}));
+    return parse(write(base,{reference:{imageDef:handle,path:clean(path)}}));
+  }
+  function bindCached(doc) {
+    const current=parse(write({...doc,warnings:[]}));
+    if(!current.xrefs.some(x=>x.cached))throw new Error("没有已加载的参照，请先选择文件重连。");
+    return parse(write(current,{reference:{bindCached:true}}));
+  }
+
+  // Each row refers to a record, not a sampled line segment. Do not include text or file paths.
+  function exportPlan(doc,options={}) {
+    const dwg=options.format==="dwg", version=String(options.version || (dwg?"2000":"original"));
+    const layout=options.layout || "", target=versions[version] || version;
+    const original=!dwg && (version==="original" || !options.flatten && target===doc.version && !!doc[RAW]);
+    const legacy=!dwg && version==="R12", indexed=dwg || legacy || version==="2000";
+    const report={format:dwg?"DWG":"DXF",version:original?doc.version:version,layout:layout || "全部空间",
+      input:doc.entities.length,output:0,counts:Object.create(null),items:[]};
+    const filtered=e=>!layout || (e.layout || "Model")===layout;
+    const addLoss=(e,action,reason)=>{
+      const item={id:e.id || e.blockId || "",handle:e.sourceHandle || e.handle || "",type:e.sourceType || e.type || "",
+        layout:e.layout || "Model",layer:e.layer || "0",action,reason};
+      report.items.push(item); report.counts[action]=(report.counts[action]||0)+1;
+    };
+    if(original) {
+      const source={...doc,warnings:[]};
+      const opts={layout};
+      // The original-record writer is authoritative about replacements after editing.
+      write(source,{...opts,onLoss:addLoss});
+      report.output=doc.entities.filter(filtered).length;
+      return {drawing:source,options:opts,report};
+    }
+    const entities=[], dimensions=new Set(), opaque=(doc.unread || []).filter(filtered);
+    const supported=new Set(["line","polyline","circle","arc","ellipse","text","point","image"]);
+    for(const [index,item] of doc.entities.entries()) {
+      if(!filtered(item))continue;
+      let e=item;
+      const src=item.id ? item : {...item,id:"new-"+index};
+      if(!supported.has(e.type) || e.type==="polyline" && e.points.length<2 || dwg && e.type==="image") {
+        addLoss(src,"省略",e.type==="image"?"DWG 兼容写出不包含外链图片":"不支持的图元或点数不足"); continue;
+      }
+      if(e.measurementId && !dimensions.has(e.measurementId)) {
+        dimensions.add(e.measurementId);addLoss({...src,sourceType:"DIMENSION",id:e.measurementId},"拆分","尺寸标注转为基础图元");
+      }
+      if(e.tag)addLoss(src,"拆分","块属性转为文字");
+      if(e.kantuDim && (dwg || legacy)) { addLoss(src,"静态化","关联标注仅保留可见文字"); e={...e,kantuDim:undefined}; }
+      if(e.hasExternalData)addLoss(src,"省略","其他应用的扩展数据不写入重建副本");
+      if(e.projected)addLoss(src,"投影","三维方向或高程只保留二维投影");
+      if(indexed && e.color && palette[nearest(rgb(e.color))]!==rgb(e.color))addLoss(src,"替色","真彩色按最接近的索引色保存");
+      if(legacy && e.type==="image")addLoss(src,"轮廓","外链图片仅保存范围框");
+      if(legacy && e.type==="ellipse")addLoss(src,"近似","椭圆转为多段线");
+      if(legacy && e.type==="text" && /[\r\n]/.test(e.text))addLoss(src,"拆分","多行文字分成单行文字");
+      if(e.spline && (dwg || legacy)) {e={...e,spline:undefined};addLoss(src,"近似","样条按可见采样点转为多段线");}
+      else if(e.approximate || e.type==="polyline" && ["CIRCLE","ELLIPSE","ARC"].includes(e.sourceType))addLoss(src,"近似","曲线或网格采用二维采样轮廓");
+      if(e.widthLost)addLoss(src,"省略","非等比变换无法保留原线宽");
+      if(e.type==="polyline" && e.vertices && e.bulges?.some(Boolean) && curveVertices(e)!==e.vertices)addLoss(src,"近似","原凸度与修改后的路径不再匹配");
+      if(e.filled && ![3,4].includes(e.points.length))addLoss(src,"轮廓","复杂实心面只保留轮廓");
+      entities.push(e);
+    }
+    for(const layer of doc.layers || []) if(indexed && layer.color && palette[nearest(rgb(layer.color))]!==rgb(layer.color)) {
+      addLoss({type:"LAYER",layer:layer.name,id:layer.name},"替色","图层真彩色按索引色保存");
+    }
+    for(const x of doc.xrefs || [])addLoss({id:x.name,type:"XREF"},x.cached?"拆分":"省略",x.cached?"仅写入已加载的外参图元，引用断开":"外参未加载，请先重连");
+    for(const item of doc.inserts || []) if(filtered(item))addLoss({...item,type:"INSERT"},"拆分","块引用展开为基础图元");
+    for(const item of doc.viewports || []) if(filtered(item))addLoss({...item,type:"VIEWPORT"},"省略","重建副本不保留原视口");
+    for(const item of doc.proxies || []) if(filtered(item)) {
+      const missed=Object.entries(item.skipped || {}).map(([k,n])=>k+"×"+n).join("、");
+      const styles=Object.keys(item.styles || {}).join("、");
+      addLoss(item,item.count?"拆分":"省略",`提取 ${item.count} 个可见基础图元，专有语义不保留`+(missed?"，未读命令 "+missed:"")+(styles?"，简化样式 "+styles:""));
+    }
+    for(const x of opaque) if(x.type!=="HATCH" && !(doc.proxies||[]).some(p=>p.id===x.id || x.handle && p.handle===x.handle))addLoss(x,"省略","未支持的原始图元");
+    for(const e of doc.embedded || []) if(filtered(e) && !e.reason)addLoss(e,"省略","兼容副本不复制 OLE 原始数据或嵌入预览");
+    for(const t of doc.lineTypes || []) if(t.complex || t.invalid)addLoss({type:"LTYPE",id:t.name},"替换","复杂或无效线型在重建副本中改用实线");
+    for(const h of doc.hatches || []) if(filtered(h)) {
+      const item={...h,type:"HATCH"};
+      if(!h.valid){addLoss(item,"省略",h.reason);continue;}
+      if(dwg || legacy) {
+        if(!h.associative) for(const ring of h.loops) if(ring.active) entities.push({type:"polyline",points:ring.points,closed:true,layer:h.layer,color:h.color,layout:h.layout,hidden:h.hidden});
+        addLoss(item,h.associative?"省略":"轮廓",h.associative?"为避免重复边界，仅保留图中的关联源图元":"填充转为闭合轮廓，曲线按采样点保存");
+      } else if(!hatchPayload(h)) addLoss(item,"近似","以独立实心填充重建可见边界，不保留关联和图案");
+    }
+    report.output=entities.length;
+    return {drawing:{...doc,entities,warnings:[]},options:{version:dwg?"2000":version,layout,keepHatches:!dwg&&!legacy},report};
+  }
+
   function encode(doc, options) {
     const result = write(doc,options,true);
     return typeof result === "string" ? new TextEncoder().encode(result) : result;
   }
-  global.KantuDxf = Object.freeze({parse,create,write,encode,stats,textRows,sample,versions,reference});
+  global.KantuDxf = Object.freeze({parse,create,write,encode,stats,textRows,sample,versions,reference,reconnect,imagePath,bindCached,exportPlan,insertBlock,blockDefinition,renameLayer,applyPattern});
 })(window);

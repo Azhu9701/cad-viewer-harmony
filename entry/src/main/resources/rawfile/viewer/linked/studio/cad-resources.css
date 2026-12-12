@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.kt-sheet .kcr-body { min-width:0; overflow-wrap:anywhere; }
+.kt-sheet .kcr-body .kcr-note { color:var(--muted); font-size:14px; line-height:1.55; margin:10px 0; }
+.kt-sheet .kcr-body .kcr-sample { display:block; width:100%; max-height:190px; background:var(--bg); border:1px solid var(--line); border-radius:12px; box-sizing:border-box; }
+.kt-sheet .kcr-body .kcr-layer { display:grid; grid-template-columns:16px minmax(0,1fr) minmax(0,1fr); align-items:center; gap:10px; padding:11px 1px; border-bottom:1px solid var(--line); }
+.kt-sheet .kcr-body .kcr-layer i { width:14px; height:14px; border:1px solid var(--line); border-radius:4px; }
+.kt-sheet .kcr-body .kcr-layer small { color:var(--muted); text-align:right; }
+.kt-sheet .kcr-body input,.kt-sheet .kcr-body select { min-width:0; max-width:100%; }
+.kt-sheet .kcr-body button { min-height:44px; }
+.kt-sheet .kcr-body .kcr-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.kt-sheet .kcr-fields label { min-width:0; margin-top:4px; }
+@media(max-height:700px) { .kt-sheet .kcr-body .kcr-sample { max-height:108px; } .kt-sheet .kcr-body .kcr-note { margin:6px 0; } }

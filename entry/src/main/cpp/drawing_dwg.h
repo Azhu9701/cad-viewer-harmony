@@ -15,4 +15,8 @@ bool DwgToDxf(const std::string& inputPath, const std::string& outputPath,
 bool DxfToDwg(const std::string& inputPath, const std::string& outputPath,
               std::string& error);
 
+// Same checked, create-only export for older AutoCAD releases.
+bool DxfToDwgR14(const std::string& input, const std::string& output, std::string& error);
+bool DxfToDwgR13(const std::string& input, const std::string& output, std::string& error);
+
 }  // namespace drawing

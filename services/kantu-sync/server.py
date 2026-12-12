@@ -19,9 +19,13 @@ from urllib.parse import parse_qsl, quote, urlsplit
 
 from api import API, Error, encode, invalid, match
 from storage import Config, connect, initialize, set_limits, set_password
+from transfers import MAX_CHUNK, purge_expired
+from live import HUB
+from library import build_zip
 
 
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/qr.js": ("qr.js", "text/javascript"),
           "/app.css": ("app.css", "text/css"), "/receive.js": ("receive.js", "text/javascript"),
           "/voice.js": ("voice.js", "text/javascript"), "/voice.css": ("voice.css", "text/css"),
           "/preview.js": ("preview.js", "text/javascript"), "/preview.css": ("preview.css", "text/css")}
@@ -38,8 +42,21 @@ PREVIEW_ASSETS = {
     "/studio/plot-vendor/LICENSE": "plot-vendor/LICENSE",
     "/studio/plot-vendor/cmaps-LICENSE": "plot-vendor/cmaps-LICENSE",
 }
-ALLOW_HEADERS = "Authorization, Content-Type, Idempotency-Key"
-EXPOSE_HEADERS = "Content-Disposition, X-Content-Sha256, X-File-Version"
+ALLOW_HEADERS = "Authorization, Content-Type, Idempotency-Key, Range"
+EXPOSE_HEADERS = ("Content-Disposition, X-Content-Sha256, X-File-Version, X-Chunk-Sha256, "
+                  "Accept-Ranges, Content-Range")
+
+
+def public_asset(directory, relative):
+    """Only entries in the static asset maps are passed here. Refuse symlink aliases."""
+    try:
+        base = directory.resolve(strict=True)
+        candidate = base / relative
+        if candidate.resolve(strict=True) == candidate and candidate.is_relative_to(base) and candidate.is_file():
+            return candidate.read_bytes()
+    except (OSError, RuntimeError):
+        pass
+    raise Error(404, "module_missing", "Public asset unavailable")
 
 
 def unique_dict(pairs):
@@ -57,9 +74,23 @@ class Server(ThreadingHTTPServer):
     def __init__(self, config, clock=time.time):
         self.config = config
         self.clock = clock
+        self.next_cleanup = int(clock()) + 300
         self.slots = threading.BoundedSemaphore(24)
         self.login_slots = threading.BoundedSemaphore(4)
         super().__init__(("127.0.0.1", config.port), Handler)
+
+    def service_actions(self):
+        # Do not hold the accept loop behind another writer. Retry on the next maintenance pass.
+        HUB.expire()
+        now = int(self.clock())
+        if now >= self.next_cleanup:
+            self.next_cleanup = now + 300
+            try:
+                with closing(connect(self.config)) as db:
+                    db.execute("PRAGMA busy_timeout=0")
+                    purge_expired(db, now)
+            except sqlite3.Error:
+                print("Deferred upload cleanup", file=sys.stderr)
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -121,27 +152,87 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(payload)
 
-    def binary_response(self, db, result):
+    def binary_response(self, db, result, member_download):
+        size = result["size"]
+        start, end = 0, size - 1
+        ranges = self.headers.get_all("Range", []) if member_download else []
+        if ranges:
+            match_range = re.fullmatch(r"bytes=([0-9]{0,16})-([0-9]{0,16})", ranges[0])
+            if not match_range or len(ranges) != 1 or not any(match_range.groups()):
+                start = size
+            else:
+                left, right = match_range.groups()
+                start = int(left) if left else max(0, size - int(right))
+                if left and right:
+                    end = min(end, int(right))
+            if start > end:
+                self.headers_for(416, "application/octet-stream", 0)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+        length = end - start + 1
         with db.blobopen("objects", "content", result["blobId"], readonly=True) as blob:
-            self.headers_for(200, "application/octet-stream", result["size"])
+            if ranges:
+                blob.seek(start)
+                digest = hashlib.sha256()
+                while blob.tell() <= end:
+                    digest.update(blob.read(min(256 * 1024, end + 1 - blob.tell())))
+            self.headers_for(206 if ranges else 200, "application/octet-stream", length)
+            if member_download:
+                self.send_header("Accept-Ranges", "bytes")
+            if ranges:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.send_header("X-Chunk-Sha256", digest.hexdigest())
             name = quote(result["name"], safe="")
             self.send_header("Content-Disposition",
                              f"attachment; filename=\"drawing.bin\"; filename*=UTF-8''{name}")
             self.send_header("X-Content-Sha256", result["sha256"])
             self.send_header("X-File-Version", str(result["version"]))
             self.end_headers()
-            while block := blob.read(256 * 1024):
+            blob.seek(start)
+            while blob.tell() <= end:
+                self.wfile.write(blob.read(min(256 * 1024, end + 1 - blob.tell())))
+
+    def zip_response(self, api, plan):
+        with tempfile.TemporaryFile(dir=api.config.database.parent) as stream:
+            build_zip(api.db, stream, plan)
+            length = stream.tell()
+            # Re-check membership and the selected revision set before sending any response bytes.
+            api.db.execute("BEGIN")
+            api.authorize()
+            if api.export_zip()["zipPlan"] != plan:
+                raise Error(409, "export_changed", "File selection changed, retry export")
+            api.db.commit()
+            stream.seek(0)
+            self.headers_for(200, "application/zip", length)
+            self.send_header("Content-Disposition", 'attachment; filename="drawings.zip"')
+            self.end_headers()
+            while block := stream.read(256 * 1024):
                 self.wfile.write(block)
 
     def check_origin(self):
-        origin = self.headers.get("Origin")
-        if origin is None:
+        origins = self.headers.get_all("Origin", [])
+        hosts = self.headers.get_all("Host", [])
+        if len(origins) > 1 or len(hosts) > 1 or len(self.headers.get_all("Authorization", [])) > 1:
+            invalid("Ambiguous request headers")
+        if not origins:
+            if self.command == "OPTIONS":
+                raise Error(403, "origin_denied", "Missing origin")
             return
-        host = self.headers.get("Host", "")
-        if origin in ("http://" + host, "https://" + host) and self.command != "OPTIONS":
+        origin = origins[0]
+        host = hosts[0].lower() if hosts else ""
+        local = re.fullmatch(r"(?:127[.]0[.]0[.]1|localhost|\[::1\])(?::[0-9]{1,5})?", host)
+        # The HTTP listener is loopback-only. Public Host values are served through TLS.
+        expected = ("http://" if local else "https://") + host
+        if host and origin == expected and self.command != "OPTIONS":
             return
         if origin not in self.server.config.allow_origins:
             raise Error(403, "origin_denied", "Origin is not allowed")
+        if self.command == "OPTIONS":
+            requested = {item.strip().lower() for line in self.headers.get_all("Access-Control-Request-Headers", [])
+                         for item in line.split(",") if item.strip()}
+            if requested - {key.strip().lower() for key in ALLOW_HEADERS.split(",")}:
+                raise Error(403, "headers_denied", "Cross-origin request header not allowed")
         self.cors = origin
 
     def content_length(self):
@@ -154,10 +245,15 @@ class Handler(BaseHTTPRequestHandler):
             invalid("Invalid Content-Length")
         return int(lengths[0])
 
-    def upload(self, length, stream):
+    def upload(self, length, stream, action):
         if not length:
             invalid("Expected non-empty file with Content-Length")
-        if length > self.server.config.max_file_mib * 1024 * 1024:
+        maximum = self.server.config.max_file_mib * 1024 * 1024
+        if action == "upload_chunk":
+            maximum = min(maximum, MAX_CHUNK)
+        elif action == "make_preview":
+            maximum = 1600000 * 4
+        if length > maximum:
             raise Error(413, "too_large", "Upload exceeds configured file limit")
         if self.headers.get_content_type() != "application/octet-stream":
             raise Error(415, "media_type", "Expected application/octet-stream")
@@ -202,18 +298,15 @@ class Handler(BaseHTTPRequestHandler):
         if target.netloc or target.scheme or target.fragment:
             invalid("Use a relative path")
         if self.command == "GET" and target.path in PREVIEW_ASSETS:
-            asset = (PREVIEW_ROOT / PREVIEW_ASSETS[target.path]).resolve()
-            if not asset.is_relative_to(PREVIEW_ROOT.resolve()) or not asset.is_file():
-                raise Error(404, "module_missing", "Preview library not installed")
+            payload = public_asset(PREVIEW_ROOT, PREVIEW_ASSETS[target.path])
             content_type = "text/javascript" if target.path.endswith(".js") else "text/plain"
-            payload = asset.read_bytes()
             self.headers_for(200, content_type + "; charset=utf-8", len(payload), page=True)
             self.end_headers()
             self.wfile.write(payload)
             return
         if self.command == "GET" and target.path in STATIC:
             filename, mime = STATIC[target.path]
-            payload = (PUBLIC / filename).read_bytes()
+            payload = public_asset(PUBLIC, filename)
             self.headers_for(200, mime + "; charset=utf-8", len(payload), page=True)
             self.end_headers()
             self.wfile.write(payload)
@@ -240,7 +333,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Reject unauthorized uploaders before spooling, and check again after upload.
                 api.authorize()
                 with tempfile.TemporaryFile(dir=config.database.parent) as stream:
-                    result = api.execute({}, self.upload(length, stream))
+                    result = api.execute({}, self.upload(length, stream, route.action))
             elif route.action == "login":
                 body = self.json_body(route, length)
                 if not self.server.login_slots.acquire(blocking=False):
@@ -252,15 +345,17 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 result = api.execute(self.json_body(route, length))
             if result.get("landingPage"):
-                page = (PUBLIC / "receive.html").read_text(encoding="utf-8")
+                page = public_asset(PUBLIC, "receive.html").decode("utf-8")
                 page = page.replace("%PASSWORD%", "" if result["hasPassword"] else "hidden")
                 page = page.replace("%DOWNLOAD%", "" if result["allowDownload"] else "hidden")
                 payload = page.encode()
                 self.headers_for(200, "text/html; charset=utf-8", len(payload), page=True)
                 self.end_headers()
                 self.wfile.write(payload)
+            elif "zipPlan" in result:
+                self.zip_response(api, result["zipPlan"])
             elif "blobId" in result:
-                self.binary_response(db, result)
+                self.binary_response(db, result, route.action == "download")
             else:
                 self.json_response(200, result)
 

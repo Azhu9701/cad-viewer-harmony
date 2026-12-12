@@ -21005,6 +21005,9 @@ void main() {
       for (const note of armNotes.splice(0)) note.label.remove();
       while (model.children.length > 0) {
         const child = model.children.pop();
+        if (child.userData?.kantuOwnedMaps) {
+          for (const texture of child.userData.kantuOwnedMaps) texture.dispose();
+        }
         if (child.geometry) child.geometry.dispose();
         const material = child.material;
         if (Array.isArray(material)) material.forEach((item) => item.dispose());
@@ -21284,7 +21287,8 @@ void main() {
         Color,
         Box3,
         DoubleSide,
-        PerspectiveCamera
+        PerspectiveCamera,
+        SRGBColorSpace
       },
       getOcct,
       model,
@@ -21292,6 +21296,34 @@ void main() {
       renderer,
       camera: currentCamera,
       controls: () => controls,
+      appendObjects: (objects) => {
+        if (partRanges.length) throw Error("\u6B64\u88C5\u914D\u4FDD\u7559\u539F\u751F\u5206\u4EF6\uFF0C\u4E0D\u53EF\u8FFD\u52A0");
+        const box = new Box3().setFromObject(model);
+        for (const part of objects) box.expandByObject(part);
+        if (!objects.length || box.isEmpty() || ![...box.min.toArray(), ...box.max.toArray()].every(Number.isFinite)) throw Error("\u65B0\u6A21\u578B\u6CA1\u6709\u53EF\u7528\u8FB9\u754C");
+        window.KantuModelLab?.close();
+        window.KantuPMI?.clear();
+        nativeFeatures = [];
+        modelSignature = null;
+        for (const part of objects) model.add(part);
+        frameModel(box, modelDirection, "\u591A\u6A21\u578B\u573A\u666F");
+      },
+      loadObjects: (objects, name) => {
+        const box = new Box3();
+        if (!objects.length) throw Error("\u6587\u4EF6\u4E2D\u6CA1\u6709\u53EF\u663E\u793A\u7684\u6570\u636E");
+        for (const item of objects) {
+          const geometry = item.geometry;
+          if (!geometry?.getAttribute("position")?.count) throw Error("\u7F3A\u5C11\u5750\u6807\u6570\u636E");
+          geometry.computeBoundingBox();
+          item.updateMatrixWorld(true);
+          box.union(geometry.boundingBox.clone().applyMatrix4(item.matrixWorld));
+        }
+        if (box.isEmpty() || ![...box.min.toArray(), ...box.max.toArray()].every(Number.isFinite)) throw Error("\u6A21\u578B\u8FB9\u754C\u65E0\u6548");
+        clearModel();
+        window.KantuPMI?.clear();
+        for (const object of objects) model.add(object);
+        frameModel(box, modelDirection, name);
+      },
       refresh: () => renderer.render(scene, currentCamera()),
       meshes: () => partRanges.length && fullIndexArray && originalPositions ? partRanges.flatMap((part, i) => part.count ? [meshFor(null, i)] : []) : null,
       pick: pickArmHit,

@@ -5,56 +5,16 @@ import hmac
 import json
 import re
 import secrets
-import unicodedata
 from dataclasses import dataclass
 
 from storage import authenticate, digest_token, new_id, password_hash, save_blob, username
 
 
-class Error(Exception):
-    def __init__(self, status, code, message, **details):
-        super().__init__(message)
-        self.status = status
-        self.body = {"error": {"code": code, "message": message}, **details}
-
-
-def invalid(message):
-    raise Error(400, "invalid_request", message)
-
-
-def missing():
-    raise Error(404, "not_found", "Resource unavailable")
-
-
-def forbidden():
-    raise Error(403, "forbidden", "Insufficient permissions")
-
-
-def text(value, name, limit=8192):
-    if not isinstance(value, str) or not value.strip() or len(value) > limit:
-        invalid(f"Invalid {name}")
-    return value.strip()
-
-
-def filename(value):
-    name = unicodedata.normalize("NFC", text(value, "name", 255))
-    if (name in (".", "..") or len(name.encode()) > 255 or
-            any(c in "/\\" or unicodedata.category(c) in ("Cc", "Cf") for c in name)):
-        invalid("Unsafe name")
-    return name
-
-
-def integer(value, name, minimum=1, maximum=2**53-1):
-    if isinstance(value, str) and re.fullmatch("[0-9]{1,16}", value):
-        value = int(value)
-    if type(value) is not int or not minimum <= value <= maximum:
-        invalid(f"Invalid {name}")
-    return value
-
-
-def encode(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False,
-                      separators=(",", ":")).encode()
+from wire import Error, encode, filename, forbidden, integer, invalid, missing, text
+from transfers import Transfers
+from live import HUB
+from collaboration import Collaboration
+from library import Library
 
 
 @dataclass(frozen=True)
@@ -75,7 +35,37 @@ W = "/v1/workspaces/{workspace}"
 F = "/v1/files/{file}"
 C = "/v1/comments/{comment}"
 ROLES = ("viewer", "commenter", "editor", "owner")
+U = "/v1/uploads/{upload}"
+R = "/v1/replies/{reply}"
 ROUTES = [
+    Route("GET", W + "/trash", "trash", "editor"),
+    Route("POST", W + "/trash", "recycle", "editor", body="fileIds folderIds"),
+    Route("POST", W + "/trash/{batch}/restore", "restore_batch", "editor"),
+    Route("POST", W + "/export", "export_zip", "viewer", body="fileIds folderIds"),
+    Route("GET", "/v1/recent", "recent"),
+    Route("GET", "/v1/favorites", "favorites"),
+    Route("POST", F + "/favorite", "favorite", "viewer", body="favorite"),
+    Route("GET", "/v1/contacts", "contacts"),
+    Route("POST", "/v1/contacts", "add_contact", body="username remark"),
+    Route("DELETE", "/v1/contacts/{contact}", "remove_contact"),
+    Route("GET", W + "/uploads", "uploads", "editor"),
+    Route("POST", W + "/uploads", "start_upload", "editor",
+          body="name folderId fileId baseVersion size sha256 chunkSize"),
+    Route("GET", U, "upload_status", "editor"),
+    Route("POST", U + "/chunks", "upload_chunk", "editor", "index sha256", "binary"),
+    Route("POST", U + "/complete", "complete_upload", "editor"),
+    Route("DELETE", U, "cancel_upload", "editor"),
+    Route("GET", F + "/previews", "preview_info", "editor", "version"),
+    Route("POST", F + "/previews", "make_preview", "editor", "version width height", "binary"),
+    Route("GET", W + "/project", "project", "viewer"),
+    Route("PATCH", W + "/project", "update_project", "owner",
+          body="name status description expectedRevision"),
+    Route("GET", W + "/sync", "sync", "viewer", "after"),
+    Route("GET", W + "/comments", "project_comments", "viewer", "archived author"),
+    Route("PATCH", F, "move_file", "editor", body="name folderId baseVersion"),
+    Route("DELETE", C, "delete_comment", "commenter"),
+    Route("PATCH", R, "edit_reply", "commenter", body="text"),
+    Route("DELETE", R, "delete_reply", "commenter"),
     Route("POST", "/v1/login", "login", body="username password"),
     Route("POST", "/v1/logout", "logout"),
     Route("GET", "/v1/me", "me"),
@@ -95,7 +85,7 @@ ROUTES = [
     Route("POST", W + "/files", "new_file", "editor", "name folderId", "binary"),
     Route("GET", W + "/messages", "messages", "viewer", "after"),
     Route("POST", W + "/messages", "post_message", "commenter", body="text"),
-    Route("GET", W + "/approvals", "approvals", "viewer"),
+    Route("GET", W + "/approvals", "approvals", "viewer", "status"),
     Route("POST", F + "/approvals", "request_approval", "editor", body="assignee version note"),
     Route("POST", "/v1/approvals/{approval}/decision", "decide", "commenter", body="decision note"),
     Route("GET", F + "/distributions", "distributions", "editor"),
@@ -108,6 +98,7 @@ ROUTES = [
     Route("GET", F, "file_info", "viewer"),
     Route("PATCH", F + "/archive", "archive_file", "editor", body="archived baseVersion"),
     Route("POST", F + "/voice", "voice", "viewer", body="op peer call sdp candidates"),
+    Route("POST", F + "/live", "live", "viewer", body="op version following peer view laser"),
     Route("GET", F + "/download", "download", "viewer", "version"),
     Route("GET", F + "/versions", "versions", "viewer"),
     Route("POST", F + "/versions", "new_version", "editor", "baseVersion", "binary"),
@@ -115,10 +106,10 @@ ROUTES = [
     Route("GET", F + "/comments", "comments", "viewer", "version"),
     Route("POST", F + "/comments", "new_comment", "commenter", body="version text anchor"),
     Route("POST", C + "/replies", "reply", "commenter", body="text"),
-    Route("PATCH", C, "archive", "commenter", body="archived"),
+    Route("PATCH", C, "edit_comment", "commenter", body="archived text anchor"),
     Route("GET", F + "/shares", "shares", "editor"),
     Route("POST", F + "/shares", "new_share", "editor",
-          body="ttlSeconds version password maxUses allowDownload showName showComments"),
+          body="ttlSeconds version password maxUses allowDownload showName showComments showPreview previewId"),
     Route("POST", r"/s/{share}\.(?P<signature>[a-f0-9]{64})/open", "open_share", body="password download"),
     Route("DELETE", "/v1/shares/{share}", "revoke", "editor"),
     Route("GET", r"/s/{share}\.(?P<signature>[a-f0-9]{64})", "public_download"),
@@ -133,7 +124,7 @@ def match(method, path):
     missing()
 
 
-class API:
+class API(Transfers, Collaboration, Library):
     def __init__(self, db, config, clock, route, ids, query, token, key):
         self.db = db
         self.config = config
@@ -173,6 +164,12 @@ class API:
                 raise Error(410, "unavailable", "Distribution expired or recalled")
         if not self.route.role:
             return
+        if "upload" in self.ids:
+            self.upload_row = self.session_row(self.ids["upload"])
+            self.workspace = self.upload_row["workspace"]
+        if "reply" in self.ids:
+            self.ids["comment"] = self.one("SELECT comment FROM replies WHERE id=?",
+                                           self.ids["reply"])["comment"]
         if "approval" in self.ids:
             self.file = self.one("SELECT file FROM approvals WHERE id=?", self.ids["approval"])["file"]
         if "distribution" in self.ids:
@@ -183,7 +180,8 @@ class API:
         if "share" in self.ids:
             self.file = self.one("SELECT file FROM shares WHERE id=?", self.ids["share"])["file"]
         if self.file:
-            self.workspace = self.one("SELECT workspace FROM files WHERE id=?", self.file)["workspace"]
+            self.workspace = self.one("SELECT workspace FROM files WHERE id=? AND id NOT IN "
+                                      "(SELECT file FROM trash_files)", self.file)["workspace"]
         self.role = self.one("SELECT role FROM members WHERE workspace=? AND user_id=?",
                              self.workspace, self.user["id"])["role"]
         if ROLES.index(self.role) < ROLES.index(self.route.role):
@@ -196,13 +194,23 @@ class API:
             return self.login()
         writing = self.route.method != "GET" or self.route.action in (
             "public_download", "download", "receive", "export_messages")
-        self.db.execute("BEGIN IMMEDIATE" if writing and self.route.action != "voice" else "BEGIN")
+        self.db.execute("BEGIN IMMEDIATE" if writing and self.route.action not in ("voice", "live") else "BEGIN")
         self.authorize()
         self.now = int(self.clock())
-        if self.route.action == "voice":
+        if self.route.action == "live":
+            result = HUB.handle(self)
+        elif self.route.action == "voice":
             # Voice signaling is ephemeral. Never write SDP or ICE to replay or audit tables.
             from voice import handle_voice
             result = handle_voice(self)
+        elif self.route.action == "export_zip":
+            result = self.invoke()
+        elif self.route.action in ("upload_chunk", "complete_upload", "cancel_upload"):
+            # Chunk identity and the completion receipt are scoped to the expiring session.
+            if self.route.action == "complete_upload" and not self.upload_row["result"]:
+                result = self.invoke()
+            else:
+                result = getattr(self, self.route.action)()
         elif self.route.method != "GET" and self.user and self.key and self.route.action != "logout":
             result = self.idempotent()
         else:
@@ -212,6 +220,8 @@ class API:
             sid = result["id"]
             result["path"] = f"/s/{sid}.{self.signature(sid)}"
         self.db.commit()
+        if self.route.action == "recycle" and getattr(self, "recycled_files", None):
+            HUB.discard(self.config.database, self.workspace, self.recycled_files)
         return result
 
     def invoke(self):
@@ -222,14 +232,15 @@ class API:
         if self.route.method == "GET" and action not in (
                 "download", "receive", "public_download", "export_messages"):
             return result
-        if result.get("landingPage"):
+        if result.get("landingPage") or action == "favorite":
             return result
         if action == "new_workspace":
             self.workspace = result["id"]
         if action in ("claim", "receive"):
             self.file = self.delivery["file"]
         if self.file and not self.workspace:
-            self.workspace = self.one("SELECT workspace FROM files WHERE id=?", self.file)["workspace"]
+            self.workspace = self.one("SELECT workspace FROM files WHERE id=? AND id NOT IN "
+                                      "(SELECT file FROM trash_files)", self.file)["workspace"]
         if self.workspace:
             target = (result.get("id") or self.ids.get("share") or self.ids.get("distribution")
                       or self.ids.get("member") or self.file)
@@ -255,7 +266,12 @@ class API:
         if previous:
             if previous["fingerprint"] != fingerprint:
                 raise Error(409, "key_reused", "Use a fresh key for a different request")
-            return json.loads(previous["result"])
+            previous_result = json.loads(previous["result"])
+            if previous_result.get("gone"):
+                raise Error(410, "gone", "The original item was removed")
+            if self.route.action == "start_upload":
+                return self.progress(self.session_row(previous_result["id"]))
+            return previous_result
         result = self.invoke()
         self.db.execute("INSERT INTO requests VALUES (?,?,?,?)",
                         (*identity, fingerprint, encode(result).decode()))
@@ -344,6 +360,8 @@ class API:
                 self.file = item["file"]
                 self.transition(item["id"], "cancelled", "审批人权限已变更")
         if role != "editor":
+            self.db.execute("DELETE FROM upload_sessions WHERE user_id=? AND workspace=?",
+                            (uid, self.workspace))
             self.db.execute("UPDATE distributions SET revoked=? WHERE sender=? AND revoked IS NULL "
                             "AND file IN (SELECT id FROM files WHERE workspace=?)",
                             (self.now, uid, self.workspace))
@@ -368,13 +386,14 @@ class API:
             return None
         if not isinstance(value, str):
             invalid("Invalid folder ID")
-        self.one("SELECT id FROM folders WHERE id=? AND workspace=?", value, self.workspace)
+        self.one("SELECT id FROM folders WHERE id=? AND workspace=? AND id NOT IN "
+                 "(SELECT folder FROM trash_folders)", value, self.workspace)
         return value
 
     def folders(self):
         return {"items": self.rows("SELECT id,name,workspace AS workspaceId, "
                                    "coalesce(parent,'') AS parentId FROM folders WHERE workspace=? "
-                                   "ORDER BY rowid", self.workspace)}
+                                   "AND id NOT IN (SELECT folder FROM trash_folders) ORDER BY rowid", self.workspace)}
 
     def new_folder(self):
         name = filename(self.body.get("name"))
@@ -398,16 +417,7 @@ class API:
 
     def store_upload(self):
         sha256, size, stream = self.upload
-        owner = self.one("SELECT user_id FROM members WHERE workspace=? AND role='owner'",
-                         self.workspace)["user_id"]
-        usage = self.usage(owner)
-        if usage["spaceLimit"] and usage["spaceUsed"] + size > usage["spaceLimit"]:
-            duplicate = self.db.execute(
-                "SELECT 1 FROM versions v JOIN files f ON f.id=v.file "
-                "JOIN members m ON m.workspace=f.workspace WHERE m.user_id=? "
-                "AND m.role='owner' AND v.sha256=? LIMIT 1", (owner, sha256)).fetchone()
-            if not duplicate:
-                raise Error(409, "space_limit", "Workspace storage limit reached")
+        self.check_space(sha256, size)
         save_blob(self.db, sha256, size, stream)
         return sha256
 
@@ -423,7 +433,7 @@ class API:
         return {**row, "archived": row["archivedAt"] is not None}
 
     def files(self):
-        sql = self.FILE_INFO + "WHERE f.workspace=? "
+        sql = self.FILE_INFO + "WHERE f.workspace=? AND f.id NOT IN (SELECT file FROM trash_files) "
         args = [self.workspace]
         if "folderId" in self.query:
             sql += "AND f.folder IS ? "
@@ -575,18 +585,6 @@ class API:
         return {"id": rid, "commentId": cid, "author": self.user["username"],
                 "text": body, "createdAt": self.now}
 
-    def archive(self):
-        cid = self.ids["comment"]
-        archived = self.body.get("archived")
-        if type(archived) is not bool:
-            invalid("archived must be boolean")
-        author = self.one("SELECT author FROM comments WHERE id=?", cid)["author"]
-        if self.role == "commenter" and author != self.user["id"]:
-            forbidden()
-        self.db.execute("UPDATE comments SET archived=? WHERE id=?", (archived, cid))
-        self.event("comment", cid)
-        return self.threads(cid)[0]
-
     def signature(self, sid):
         key = self.one("SELECT value FROM settings WHERE key='share_key'")["value"]
         return hmac.digest(key, sid.encode(), "sha256").hex()
@@ -595,10 +593,11 @@ class API:
         rows = self.rows(
             "SELECT s.id,s.file AS fileId,s.version,u.username AS author,s.uses,s.max_uses AS maxUses, "
             "s.allow_download AS allowDownload,s.show_name AS showName,s.show_comments AS showComments, "
+            "EXISTS(SELECT 1 FROM share_rasters sr WHERE sr.share=s.id) AS showPreview, "
             "s.password_hash IS NOT NULL AS hasPassword,s.expires AS expiresAt,s.revoked AS revokedAt "
             "FROM shares s JOIN users u ON u.id=s.author WHERE s.file=? ORDER BY s.rowid DESC", self.file)
         for row in rows:
-            for key in ("allowDownload", "showName", "showComments", "hasPassword"):
+            for key in ("allowDownload", "showName", "showComments", "hasPassword", "showPreview"):
                 row[key] = bool(row[key])
         return {"items": rows}
 
@@ -607,7 +606,10 @@ class API:
                       maximum=self.config.max_share_hours * 3600)
         version = self.selected_version(self.body)
         maximum = integer(self.body.get("maxUses", 0), "maxUses", 0, 1_000_000)
-        flags = [self.body.get("allowDownload", True), self.body.get("showName", True),
+        preview = self.body.get("showPreview", False)
+        if type(preview) is not bool or ("previewId" in self.body and not preview):
+            invalid("Invalid preview option")
+        flags = [self.body.get("allowDownload", not preview), self.body.get("showName", not preview),
                  self.body.get("showComments", False)]
         if any(type(flag) is not bool for flag in flags):
             invalid("Share permissions must be boolean")
@@ -622,7 +624,13 @@ class API:
         expires = self.now + ttl
         self.db.execute("INSERT INTO shares VALUES (?,?,?,?,?,NULL,?,?,?,0,?,?,?)",
                         (sid, self.file, version, self.user["id"], expires, salt, digest, maximum, *flags))
-        return {"id": sid, "fileId": self.file, "version": version, "expiresAt": expires}
+        if flags[1]:
+            self.db.execute("INSERT INTO share_names SELECT ?,name FROM files WHERE id=?",
+                            (sid, self.file))
+        if preview:
+            self.attach_preview(sid, version)
+        return {"id": sid, "fileId": self.file, "version": version, "expiresAt": expires,
+                "showPreview": preview}
 
     def revoke(self):
         self.db.execute("UPDATE shares SET revoked=coalesce(revoked,?) WHERE id=?",
@@ -641,7 +649,8 @@ class API:
 
     def public_download(self):
         share = self.active_share()
-        if share["password_hash"] or not share["allow_download"] or share["show_comments"]:
+        if (share["password_hash"] or not share["allow_download"] or share["show_comments"] or
+                self.db.execute("SELECT 1 FROM share_rasters WHERE share=?", (share["id"],)).fetchone()):
             return {"landingPage": True, "hasPassword": bool(share["password_hash"]),
                     "allowDownload": bool(share["allow_download"])}
         return self.consume_share(share, True)
@@ -664,15 +673,21 @@ class API:
         self.file = share["file"]
         version = share["version"]
         self.db.execute("UPDATE shares SET uses=uses+1 WHERE id=?", (share["id"],))
+        # Recheck the capability at the point of use, independently of the landing-page UI.
+        if download and not share["allow_download"]:
+            forbidden()
+        name = self.one("SELECT name FROM share_names WHERE share=?", share["id"])["name"] if share["show_name"] else None
         if download:
             result = self.binary(self.file, version)
-            if not share["show_name"]:
-                result["name"] = "drawing.bin"
+            result["name"] = name or "drawing.bin"
             return result
         result = {"version": version, "allowDownload": bool(share["allow_download"]),
                   "uses": share["uses"] + 1, "maxUses": share["max_uses"]}
-        if share["show_name"]:
-            result["name"] = self.one("SELECT name FROM files WHERE id=?", self.file)["name"]
+        preview = self.shared_preview(share)
+        if preview:
+            result["preview"] = preview
+        if name is not None:
+            result["name"] = name
         if share["show_comments"]:
             self.query = {"version": version}
             result["comments"] = [{"text": c["text"], "replies": [r["text"] for r in c["replies"]]}
@@ -712,7 +727,8 @@ class API:
             "SELECT a.id,a.file AS fileId,f.name,a.version,r.username AS requester, "
             "u.username AS assignee,a.state AS status FROM approvals a JOIN files f ON f.id=a.file "
             "JOIN users r ON r.id=a.requester JOIN users u ON u.id=a.assignee "
-            "WHERE f.workspace=? AND (? IS NULL OR a.id=?) ORDER BY a.rowid DESC",
+            "WHERE f.workspace=? AND a.file NOT IN (SELECT file FROM trash_files) "
+            "AND (? IS NULL OR a.id=?) ORDER BY a.rowid DESC",
             self.workspace, aid, aid)
         by_id = {}
         for item in rows:
@@ -720,14 +736,19 @@ class API:
         events = self.rows(
             "SELECT e.approval,u.username AS author,e.action,e.note,e.created AS createdAt "
             "FROM approval_events e JOIN users u ON u.id=e.author JOIN approvals a ON a.id=e.approval "
-            "JOIN files f ON f.id=a.file WHERE f.workspace=? AND (? IS NULL OR a.id=?) ORDER BY e.rowid",
+            "JOIN files f ON f.id=a.file WHERE f.workspace=? AND a.file NOT IN (SELECT file FROM trash_files) "
+            "AND (? IS NULL OR a.id=?) ORDER BY e.rowid",
             self.workspace, aid, aid)
         for event in events:
             by_id[event.pop("approval")].append(event)
         return rows
 
     def approvals(self):
-        return {"items": self.approval_items()}
+        status = self.query.get("status", "all")
+        if status not in ("all", "pending", "approved", "rejected", "cancelled"):
+            invalid("Invalid approval status")
+        return {"items": [item for item in self.approval_items()
+                          if status == "all" or item["status"] == status]}
 
     def transition(self, aid, action, note):
         if not isinstance(note, str) or len(note) > 4096:
@@ -817,10 +838,11 @@ class API:
 
     def dashboard(self):
         return self.one(
-            "WITH docs AS (SELECT id FROM files WHERE workspace=?1), "
+            "WITH docs AS (SELECT id FROM files WHERE workspace=?1 AND id NOT IN "
+            "(SELECT file FROM trash_files)), "
             "revs AS (SELECT sha256 FROM versions WHERE file IN docs) SELECT "
             "(SELECT count(*) FROM members WHERE workspace=?1) AS memberCount, "
-            "(SELECT count(*) FROM folders WHERE workspace=?1) AS folderCount, "
+            "(SELECT count(*) FROM folders WHERE workspace=?1 AND id NOT IN (SELECT folder FROM trash_folders)) AS folderCount, "
             "(SELECT count(*) FROM docs) AS fileCount, (SELECT count(*) FROM revs) AS versionCount, "
             "(SELECT count(*) FROM file_archives WHERE file IN docs) AS archivedFileCount, "
             "(SELECT count(*) FROM comments WHERE file IN docs AND NOT archived) AS openComments, "
@@ -847,7 +869,7 @@ class API:
         usage = self.usage(successor)
         if usage["projectLimit"] and usage["projectCount"] > usage["projectLimit"]:
             raise Error(409, "project_limit", "Recipient has insufficient project quota")
-        if usage["spaceLimit"] and usage["spaceUsed"] > usage["spaceLimit"]:
+        if usage["spaceLimit"] and usage["spaceUsed"] + self.reserved(successor) > usage["spaceLimit"]:
             raise Error(409, "space_limit", "Recipient has insufficient storage quota")
         if leave:
             self.change_member(self.user["id"], None, transfer=True)

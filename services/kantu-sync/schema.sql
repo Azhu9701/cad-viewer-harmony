@@ -115,5 +115,62 @@ CREATE TABLE IF NOT EXISTS requests (
     user_id TEXT NOT NULL REFERENCES users, request_key TEXT NOT NULL,
     fingerprint BLOB NOT NULL, result TEXT NOT NULL, PRIMARY KEY(user_id, request_key)
 );
+-- New capabilities use additive tables. The existing revision and share rows stay immutable.
+CREATE TABLE IF NOT EXISTS upload_sessions (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users,
+    workspace TEXT NOT NULL REFERENCES workspaces, file TEXT REFERENCES files,
+    folder TEXT REFERENCES folders, name TEXT NOT NULL, base INTEGER,
+    size INTEGER NOT NULL, sha256 TEXT NOT NULL, chunk_size INTEGER NOT NULL,
+    expires INTEGER NOT NULL, result TEXT
+);
+CREATE INDEX IF NOT EXISTS uploads_by_owner ON upload_sessions(workspace,user_id,expires);
+CREATE INDEX IF NOT EXISTS uploads_by_expiry ON upload_sessions(expires);
+CREATE TABLE IF NOT EXISTS upload_chunks (
+    upload TEXT NOT NULL REFERENCES upload_sessions ON DELETE CASCADE,
+    part INTEGER NOT NULL, sha256 TEXT NOT NULL, content BLOB NOT NULL,
+    PRIMARY KEY(upload,part)
+);
+CREATE TABLE IF NOT EXISTS raster_previews (
+    id TEXT PRIMARY KEY, file TEXT NOT NULL, version INTEGER NOT NULL,
+    author TEXT NOT NULL REFERENCES users, width INTEGER NOT NULL, height INTEGER NOT NULL,
+    png BLOB NOT NULL, created INTEGER NOT NULL,
+    FOREIGN KEY(file,version) REFERENCES versions(file,version)
+);
+CREATE INDEX IF NOT EXISTS preview_owner ON raster_previews(author,file,version);
+CREATE TABLE IF NOT EXISTS share_rasters (
+    share TEXT PRIMARY KEY REFERENCES shares, preview TEXT NOT NULL REFERENCES raster_previews
+);
+CREATE TABLE IF NOT EXISTS projects (
+    workspace TEXT PRIMARY KEY REFERENCES workspaces, description TEXT NOT NULL,
+    status TEXT NOT NULL, revision INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS trash_batches (
+    id TEXT PRIMARY KEY, workspace TEXT NOT NULL REFERENCES workspaces,
+    actor TEXT NOT NULL REFERENCES users, created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS trash_files (
+    file TEXT PRIMARY KEY REFERENCES files, batch TEXT NOT NULL REFERENCES trash_batches ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS trash_folders (
+    folder TEXT PRIMARY KEY REFERENCES folders, batch TEXT NOT NULL REFERENCES trash_batches ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS trash_by_workspace ON trash_batches(workspace);
+CREATE INDEX IF NOT EXISTS files_by_batch ON trash_files(batch);
+CREATE INDEX IF NOT EXISTS folders_by_batch ON trash_folders(batch);
+CREATE TABLE IF NOT EXISTS favorites (
+    user_id TEXT NOT NULL REFERENCES users, file TEXT NOT NULL REFERENCES files,
+    created INTEGER NOT NULL, PRIMARY KEY(user_id, file)
+);
+CREATE TABLE IF NOT EXISTS contacts (
+    user_id TEXT NOT NULL REFERENCES users, peer TEXT NOT NULL REFERENCES users,
+    remark TEXT NOT NULL, PRIMARY KEY(user_id, peer)
+);
+CREATE INDEX IF NOT EXISTS personal_history ON activity(actor,action,file,seq);
+-- A later project rename must not put a new filename on an existing public link.
+CREATE TABLE IF NOT EXISTS share_names (
+    share TEXT PRIMARY KEY REFERENCES shares, name TEXT NOT NULL
+);
+INSERT OR IGNORE INTO share_names(share,name)
+    SELECT s.id,f.name FROM shares s JOIN files f ON f.id=s.file WHERE s.show_name=1;
 PRAGMA user_version=1;
 COMMIT;

@@ -34,6 +34,7 @@
     return v;
   }
   function faces(mesh, visit) {
+    if(mesh.points) return;
     const first = mesh.first ?? 0, end = first+mesh.count;
     const limit = mesh.index?.length ?? mesh.positions.length/3;
     if (!Number.isInteger(first) || first<0 || !Number.isInteger(end) || end>limit || !(mesh.count>0) || mesh.count%3)
@@ -47,7 +48,10 @@
       if (!groups.has(index)) groups.set(index, {index, name:name || `零件 ${index+1}`, meshes:[], ...bounds(), triangles:0});
       const part = groups.get(index);
       faces(mesh, (a,b,c) => {extend(part,a); extend(part,b); extend(part,c);});
-      part.triangles += mesh.count/3;
+      if (mesh.points) {
+        for(let i=mesh.first;i<mesh.first+mesh.count;i++) extend(part,vertex(mesh,i));
+        part.points=(part.points||0)+mesh.count;
+      } else part.triangles += mesh.count/3;
       part.meshes.push(mesh);
     }
     if (!groups.size) fail('请先打开带三角网格的三维模型');
@@ -89,7 +93,7 @@
     for (const n of edges.values()) { if (n===2) invalid++; else if (n!==0) open++; }
     const closed = !open && !invalid && Math.abs(signed)>eps**3;
     const center = closed ? add(origin,scale(moment,1/signed)) : null;
-    part.stats = {area, open, invalid, degenerate, closed, volume:closed ? Math.abs(signed) : null, center};
+    part.stats = {area, open, invalid, degenerate, closed, winding:Math.sign(signed), volume:closed ? Math.abs(signed) : null, center};
     return part.stats;
   }
   // Density in g/cm³. A non-solid part makes the assembly mass and centroid indeterminate.
@@ -194,12 +198,16 @@
     }
     return Math.abs(angle)>2*Math.PI;
   }
-  function interference(a,b) {
+  function interference(a,b,cache) {
     if (!a || !b || a.index===b.index) fail('请选择两个不同零件');
     const eps=Math.max(1e-10,Math.max(norm(a.size),norm(b.size))*1e-9);
     if (!overlaps(a,b,eps)) return {kind:'clear'};
     const closed=properties(a).closed && properties(b).closed;
-    const ta=hierarchy(a), tb=hierarchy(b);
+    const getTree=p=>{
+      if (cache?.has(p)) return cache.get(p);
+      const tree=hierarchy(p); cache?.set(p,tree); return tree;
+    };
+    const ta=getTree(a), tb=getTree(b);
     let tested=0, touch=null, crossPoint=null;
     const patches=[];
     function walk(x,y) {
@@ -310,6 +318,7 @@
   }
 
   function exportMesh(parts, format) {
+    if(parts.some(p=>p.points)) fail('此网格格式不包含点集，请选取三角网格');
     const count=parts.reduce((n,p)=>n+p.triangles,0);
     if (!count) fail('没有可导出的网格');
     if (count>2000000 || (format==='obj' && count>400000)) fail('模型过大，请分件导出或使用二进制 STL');
@@ -346,7 +355,13 @@
       const index=gltf.meshes.length;
       gltf.scenes[0].nodes.push(index);
       gltf.nodes.push({name:p.name,mesh:index});
-      gltf.meshes.push({name:p.name,primitives:[{attributes:{POSITION:index*2,NORMAL:index*2+1}}]});
+      const primitive={attributes:{POSITION:index*2,NORMAL:index*2+1}};
+      if (p.finish) {
+        const f=p.finish;gltf.materials ||= [];primitive.material=gltf.materials.length;
+        gltf.materials.push({name:p.name,alphaMode:f.opacity<1?'BLEND':'OPAQUE',doubleSided:true,
+          pbrMetallicRoughness:{baseColorFactor:[...window.KantuModelAnalysis.linear(f.color),f.opacity],metallicFactor:f.metalness,roughnessFactor:f.roughness}});
+      }
+      gltf.meshes.push({name:p.name,primitives:[primitive]});
       gltf.bufferViews.push({buffer:0,byteOffset:start,byteLength:p.triangles*72,byteStride:24,target:34962});
       const common={bufferView:index,componentType:5126,count:p.triangles*3,type:'VEC3'};
       gltf.accessors.push({...common,min:scale(p.min,.001).map(Math.fround),max:scale(p.max,.001).map(Math.fround)},
@@ -396,8 +411,8 @@
   const materials = [['钢',7.85],['铝合金',2.7],['不锈钢',7.93],['铜',8.96],['钛合金',4.43],['ABS',1.05],['尼龙',1.15]];
   const units = {mm:1,cm:10,m:1000,in:25.4};
   const palette = [0x72a7ff,0xf0b765,0x64c5b6,0xb490e5,0xdb8688,0x91bf64,0x98afc6];
-  const tabs = {mass:'物性',assembly:'装配',config:'配置',cut:'剖切',clash:'干涉',measure:'测量',pmi:'制造',notes:'批注',views:'视图',save:'导出'};
-  const filters = {distance:'两点距离',angle:'三点角度',edge:'直线棱边',face:'平面面积',diameter:'圆边直径',
+  const tabs = {mass:'物性',finish:'材质',appearance:'显示',mesh:'网格',assembly:'装配',config:'配置',cut:'剖切',clash:'干涉',measure:'测量',pmi:'制造',notes:'批注',views:'视图',save:'导出'};
+  const filters = {distance:'两点距离',thickness:'选点壁厚',angle:'三点角度',edge:'直线棱边',face:'平面面积',diameter:'圆边直径',
     center:'圆心坐标',centerDistance:'圆心距',planeDistance:'平行面距离'};
   const clashText = {clear:'未检出干涉',overlap:'检出实体重叠',contact:'边界接触，未检出穿透',
     surface:'网格表面相交，无法确认实体重叠',unknown:'网格未闭合，无法判断实体包含'};
@@ -412,27 +427,15 @@
   const hint = s=>window.KantuFiles?.toast ? window.KantuFiles.toast(s) : window.showStatus?.(s);
   const validPoint = p=>Array.isArray(p) && p.length===3 && p.every(x=>Number.isFinite(x) && Math.abs(x)<1e15);
   const isPMI = obj => obj.userData?.isPMI || obj.userData?.pmi;
-  function sourceMeshes(s) {
-    const native=s.meshes?.();
-    if (native) return Array.from(native);
-    const meshes=[];
-    s.model.updateMatrixWorld(true);
-    s.model.children.forEach((root,index)=>root.traverse(obj=>{
-      if (!obj.isMesh || isPMI(obj) || !obj.geometry?.getAttribute('position')) return;
-      const g=obj.geometry, attr=g.getAttribute('position');
-      if (attr.isInterleavedBufferAttribute || attr.itemSize!==3) fail('模型顶点格式暂不支持分析');
-      const ids=g.index?.array, count=ids?.length??attr.count;
-      if (count) meshes.push({part:{index,name:root.name||obj.name},matrix:obj.matrixWorld.elements.slice(),
-        positions:attr.array,index:ids,first:0,count,color:obj.material?.color?.getHex?.()});
-    }));
-    return meshes;
-  }
+  function sourceMeshes(s) {return window.KantuModelAppearance.sources(s);}
   function sceneData(s,parts) {
     const T=s.THREE, layer=new T.Group(), buffers=new Map();
     const mask=s.visibility?.() ?? s.model.children.map(p=>p.visible);
     for (const p of parts) {
       const group=new T.Group(); p.group=group; p.shown=mask[p.index]!==false;
-      p.density=7.85; p.delta=[0,0,0];
+      p.density=7.85; p.delta=[0,0,0];p.move=[0,0,0];
+      p.properties=Object.fromEntries(p.meshes.flatMap(m=>Object.entries(m.properties||{})).filter(([k,v])=>k.length<=128 && ['string','boolean','number'].includes(typeof v)).map(([k,v])=>[k,String(v).slice(0,1000)]));
+      p.baseProperties={...p.properties};
       for (const m of p.meshes) {
         const g=new T.BufferGeometry();
         if (!buffers.has(m.positions)) buffers.set(m.positions,new T.Float32BufferAttribute(m.positions,3));
@@ -440,10 +443,12 @@
         if (m.index) g.setIndex(Array.from(m.index.slice(m.first,m.first+m.count)));
         else g.setDrawRange(m.first,m.count);
         const color=m.color??m.part.color??0xa6b8ca;
-        const material=new T.MeshStandardMaterial({color,side:T.DoubleSide,flatShading:true,roughness:.65,metalness:.08});
-        const obj=new T.Mesh(g,material);
+        const material=window.KantuModelAppearance.material(T,m,g,color);
+        const obj=m.points?new m.source.constructor(g,material):new T.Mesh(g,material);
         if (m.matrix) { obj.matrixAutoUpdate=false; obj.matrix.fromArray(m.matrix); }
-        obj.userData={part:p,mesh:m,color};
+        obj.userData={part:p,mesh:m,color,initial:{opacity:material.opacity,transparent:material.transparent,
+          depthWrite:material.depthWrite,flat:!!material.flatShading,emissive:material.emissive?.getHex?.()||0,
+          roughness:material.roughness??.65,metalness:material.metalness??.08}};
         group.add(obj);
       }
       layer.add(group);
@@ -566,10 +571,10 @@
     const $=q=>root.querySelector(q), body=$('.kml-body'), stage=$('.kml-stage'), overlay=$('.kml-ink');
     const ctx=overlay.getContext('2d'), controls=s.controls(), ray=new T.Raycaster();
     const input=window.KantuPMI?.current();
-    const stepInfo=input && input.name===identity.name?input:null;
+    const stepInfo=input && input.name===identity.name && !s.visibility?.().includes(false)?input:null;
     const pmi=(stepInfo?.items||[]).map(m=>({...m,hidden:false}));
     s.scene.updateMatrixWorld(true);
-    s.scene.traverse(o=>{
+    s.scene.traverseVisible(o=>{
       if (!isPMI(o)) return;
       const text=o.userData?.text || o.userData?.pmi?.text || o.name;
       if (!text) return;
@@ -579,12 +584,53 @@
     const savedView=window.captureCadView?.(), original=pose(), wasVisible=s.model.visible;
     const locked=controls.enabled, localClipping=s.renderer.localClippingEnabled;
     const previous=[];
-    const visible=()=>parts.filter(p=>p.shown);
-    const scoped=()=>state.scope==='all'?parts:state.scope==='visible'?visible():[byId.get(+state.scope)].filter(Boolean);
-    const firstPart=()=>byId.get(+state.scope);
+    const available=p=>!!p && p.shown && !p.removed;
+    const visible=()=>parts.filter(available);
+    const chosen=new Set(), propHistory=[];
+    function propsOK(data) {
+      return data==null || (typeof data==='object' && !Array.isArray(data) && Object.entries(data).every(([k,v])=>
+        k.length<=128 && typeof v==='string' && v.length<=1000));
+    }
+    function propertyPanel() {
+      const p=scoped()[0]; if(!p) return '';
+      return `<div class="kml-config"><b>分件属性 · ${esc(partName(p))}</b>${rows(Object.entries(p.properties))}
+        <label class="kml-row">属性名<input data-key="propKey" maxlength="128" placeholder="例如图号"></label>
+        <label class="kml-row">属性值<input data-key="propValue" maxlength="1000" placeholder="输入属性值"></label>`+
+        actions(button('setProp','写入所选'),button('removeProp','删除该项'),button('undoProp','撤销属性',false,!propHistory.length))+
+        button('propCSV','导出属性表 CSV')+'</div>';
+    }
+    function editProperties(remove) {
+      const name=$('[data-key=propKey]').value.trim(), value=$('[data-key=propValue]').value.trim(), target=scoped();
+      if(!name || (!remove && !value)) fail('请输入属性名和属性值');
+      if(remove && !target.some(p=>Object.hasOwn(p.properties,name))) fail('范围内没有这个属性');
+      propHistory.push(target.map(p=>[p,{...p.properties}]));if(propHistory.length>20)propHistory.shift();
+      for(const p of target) {if(remove) delete p.properties[name];else p.properties={...p.properties,[name]:value};}
+      status(`已更新 ${target.length} 件，可保存到配置`);
+    }
+    function propertyCSV() {
+      const quote=x=>'"'+String(x).replace(/^([\s]*[=+@-])/,"'$1").replace(/"/g,'""')+'"';
+      return '\ufeff零件号,名称,属性名,属性值\r\n'+scoped().flatMap(p=>Object.entries(p.properties).map(([k,v])=>
+        [p.index+1,p.name,k,v].map(quote).join(','))).join('\r\n');
+    }
+    function queryParts() {
+      const q=$('[data-key=query]').value.trim().toLowerCase();
+      if (!q) fail('请输入零件名、属性名或值');
+      const hits=visible().filter(p=>[partName(p),String(p.density),...Object.entries(p.properties).flat()].some(v=>v.toLowerCase().includes(q)));
+      if (!hits.length) fail('未找到匹配零件');
+      chosen.clear();for (const p of hits)chosen.add(p.index);state.scope='multi';
+      status(`已选中 ${hits.length} 件`);
+    }
+    function multiPanel() {
+      return `<details class="kml-multi-pick" open><summary>自由点选 · 已选 ${chosen.size} 件</summary><div>`+
+        visible().map(p=>`<label><input type="checkbox" data-pick="${p.index}" ${chosen.has(p.index)?'checked':''}>${esc(partName(p))}</label>`).join('')+
+        '</div>'+actions(button('markAll','全选'),button('invert','反选'),button('clearChoice','清空'))+'</details>';
+    }
+    function toggleChoice(id) {if (chosen.has(id)) chosen.delete(id);else chosen.add(id);}
+    const scoped=()=>state.scope==='all'|| state.scope==='visible'?visible():state.scope==='multi'?visible().filter(p=>chosen.has(p.index)):[byId.get(+state.scope)].filter(available);
+    const firstPart=()=>available(byId.get(+state.scope))?byId.get(+state.scope):null;
     const partName=p=>`${p.index+1} · ${p.name}`;
-    const partOptions=value=>parts.map(p=>option(p.index,partName(p)+(p.shown?'':'（隐藏）'),value)).join('');
-    const state={tab:'mass',scope:parts.every(p=>p.shown)?'all':'visible',unit:'mm',bbox:true,center:true,colors:false,
+    const partOptions=value=>visible().map(p=>option(p.index,partName(p),value)).join('');
+    const state={tab:'mass',scalarMode:'z',noteScope:'model',scope:parts.every(p=>p.shown)?'all':'visible',unit:'mm',bbox:true,center:true,colors:false,
       wire:false,opacity:1,explode:0,direction:'radial',axis:0,offset:box.center[0],flip:false,clipped:false,
       a:parts[0].index,b:parts[1]?.index,clash:null,filter:'distance',kind:'text',author:'',draft:'',pmi:true,showNotes:true,multi:false};
     let sectionObj=null, cut=null, report=null, measurement=null, selections=[], lastTopology=null, dirty=false;
@@ -620,35 +666,200 @@
       dirty=true; history.unshift({text,author:state.author,time:new Date().toISOString()}); history.length=Math.min(200,history.length);
     }
     function rawPoint(p) {return add(p.point,byId.get(p.id)?.delta||[0,0,0]);}
-    const clipped=p=>state.clipped && (p[state.axis]-state.offset)*(state.flip?-1:1)>1e-6;
+    let extraPlanes=null, facePlane=null, clipLimits=null, drag=null;
+    const resetMoves=()=>{for (const p of parts)p.move=[0,0,0];};
+    function clipByFace(h) {
+      if (h.mesh.points) fail('请选择网格表面');
+      const n=engineering.geometry(byId.get(h.part.index),h.mesh,h.triangle).normal;
+      if (!norm(n)) fail('退化面不能建立剖切平面');
+      clearCut(); facePlane={point:h.point,normal:n,offset:0,reverse:false};
+      applyFace(); render();
+    }
+    function applyFace() {
+      const f=facePlane, n=scale(f.normal,f.reverse?1:-1);
+      extraPlanes=[new T.Plane(new T.Vector3(...n),-dot(n,add(f.point,scale(f.normal,f.offset))))];
+      status(`选面剖切 · 法向偏移 ${fmt(f.offset)} mm`);redrawModel();
+    }
+    function applyBox() {
+      const next=xyz.map(i=>['min','max'].map(k=>$(`[data-key=${k}${i}]`).valueAsNumber));
+      if(next.some(([a,b])=>!Number.isFinite(a)||!Number.isFinite(b)||a>=b))fail('请确保剖切盒每个最小值小于最大值');
+      clearCut();clipLimits=next;
+      extraPlanes=next.flatMap(([a,b],k)=>{const n=[0,0,0];n[k]=1;return [new T.Plane(new T.Vector3(...n),-a),new T.Plane(new T.Vector3(...scale(n,-1)),b)];});
+      status('剖切盒已应用，仅保留六个平面内的几何');
+    }
+    function cutTools() {
+      return actions(button('faceCut',state.waitFace?'点选表面':'选面剖切',!!state.waitFace||!!facePlane),button('resetCut','清除裁切'))+
+        (facePlane?rows([['所选法向',vec(facePlane.normal)]])+range('faceOffset','法向偏移',facePlane.offset,-modelSize,modelSize,modelSize/500,' mm')+button('faceFlip','反向选面',facePlane.reverse):'')+
+        `<details ${clipLimits?'open':''}><summary>剖切盒 · 毫米</summary><div class="kml-xyz"><span></span><span>最小</span><span>最大</span>`+
+        xyz.map(i=>`<b>${axes[i]}</b>`+['min','max'].map((k,j)=>`<input type="number" step="any" aria-label="${axes[i]} ${j?'最大':'最小'}" data-key="${k}${i}" value="${clipLimits?.[i][j]??box[k][i]}">`).join('')).join('')+
+        `</div>${button('clipBox','应用剖切盒',true)}</details>`;
+    }
+    function dragStart(e) {
+      if(state.tab!=='assembly' || !state.drag)return penStart(e);
+      if(!e.isPrimary) return;
+      const h=hit(e),p=byId.get(h.part.index),start=new T.Vector3(...add(h.point,p.delta));
+      const plane=new T.Plane().setFromNormalAndCoplanarPoint(s.camera().getWorldDirection(new T.Vector3()),start);
+      drag={p,start,plane,original:p.move.slice()};state.scope=String(p.index);overlay.setPointerCapture(e.pointerId);
+    }
+    function dragMove(e) {
+      if(!drag)return penMove(e); if(!e.isPrimary)return;
+      const q=cast(e).intersectPlane(drag.plane,new T.Vector3());if(!q)return;
+      drag.p.move=add(drag.original,q.sub(drag.start).toArray());redrawModel();status('显示位移 mm · '+vec(drag.p.move));
+    }
+    function dragEnd(e,cancel=false) {
+      if (!drag) {if(cancel){pen=null;requestPaint();}else penEnd(e);return;}
+      if(cancel) drag.p.move=drag.original;drag=null;render();
+    }
+    const clipped=p=>extraPlanes?extraPlanes.some(q=>q.distanceToPoint(new T.Vector3(...p))< -1e-6):state.clipped && (p[state.axis]-state.offset)*(state.flip?-1:1)>1e-6;
+    const engineering=window.KantuModelAnalysis, finishHistory=[];
+    let scalar=null, custom=null, meshPick=null, pattern=null, checks=null, scanToken=null;
+    function materialOf(p) {
+      return p.finish||{color:p.group.children[0].userData.color,...p.group.children[0].userData.initial};
+    }
+    function editFinish(reset) {
+      const target=scoped(); if(!target.length) fail('请选择零件');
+      const next=reset?null:{color:parseInt($('[data-key=paint]').value.slice(1),16),
+        opacity:Number($('[data-key=alpha]').value)/100,metalness:Number($('[data-key=metal]').value)/100,
+        roughness:Number($('[data-key=rough]').value)/100};
+      if (!engineering.validFinish(next)) fail('请检查材质参数');
+      finishHistory.push(target.map(p=>[p,p.finish]));if (finishHistory.length>20)finishHistory.shift();
+      for (const p of target) p.finish=next;
+      state.colors=false; clearScalar(); status(reset?'已还原原始材质':'已应用材质，可保存为装配配置');
+    }
+    function finishPanel() {
+      const f=materialOf(scoped()[0]||parts[0]);
+      return `<label class="kml-row">表面颜色<input type="color" data-key="paint" value="#${f.color.toString(16).padStart(6,'0')}"></label>`+
+        range('alpha','材质不透明度',Math.round(f.opacity*100),0,100,1,'%')+
+        range('metal','金属度',Math.round(f.metalness*100),0,100,1,'%')+range('rough','粗糙度',Math.round(f.roughness*100),0,100,1,'%')+
+        actions(button('applyFinish','应用材质',true),button('undoFinish','撤销',false,!finishHistory.length),button('resetFinish','还原'))+
+        text(`按范围内第一件显示。应用至 ${scoped().length} 件，全局不透明度 ${fmt(state.opacity*100)}%。保存配置可在下次打开时恢复材质。`)+
+        actions(button('manageConfig','保存到配置'),button('out-glb','导出材质 GLB'),button('goMesh','标量与网格'),button('showAppearance','贴图与边线'))+propertyPanel();
+    }
+    function clearScalar() {
+      if (!scalar) return;
+      for (const p of parts) for(const o of p.group.children) {
+        if (!o.userData.original) continue;
+        o.geometry.dispose(); o.geometry=o.userData.original; delete o.userData.original;
+        o.material.vertexColors=!!o.userData.originalColors; o.material.needsUpdate=true;
+      }
+      scalar=null;
+    }
+    function setScalar(manual=false) {
+      const target=scoped();
+      const limits=manual?['low','high'].map(k=>$(`[data-key=${k}]`).valueAsNumber):null;
+      const next=engineering.field(target,state.scalarMode,custom,limits);look.before();
+      clearScalar();scalar=next;
+      try {
+        for (const p of target) for (const o of p.group.children) {
+          const m=o.userData.mesh, data=next.values.get(m), colors=new Float32Array(data.length*3);
+          const positions=new Float32Array(data.length*3);
+          for (let j=0;j<data.length;j++) {
+            const id=(m.index?m.index[m.first+j]:m.first+j)*3;
+            for(let k=0;k<3;k++) positions[3*j+k]=m.positions[id+k];
+            colors.set(engineering.colorAt(data[j],next.low,next.high),j*3);
+          }
+          const g=new T.BufferGeometry();
+          g.setAttribute('position',new T.BufferAttribute(positions,3));g.setAttribute('color',new T.BufferAttribute(colors,3));
+          o.userData.originalColors=o.material.vertexColors;o.userData.original=o.geometry;o.geometry=g;o.material.vertexColors=true;o.material.needsUpdate=true;
+        }
+      } catch (error) {clearScalar();throw error;}
+      status('已按 '+engineering.fieldOptions(target)[next.mode]+' 着色');
+    }
+    async function readColors() {
+      const file=await window.KantuFiles.pick(['csv']);if (!file || closed) return;
+      if (file.bytes.length>32*1024*1024) fail('标量文件超过 32 MiB');
+      const imported=engineering.readScalars(visible(),identity.signature,file.bytes,true);
+      if (!scoped().every(p=>imported.has(p.index))) fail('文件仅含部分零件，请先选择同一范围');
+      custom=imported;state.scalarMode='csv';setScalar();render();
+    }
+    function meshPanel() {
+      const target=firstPart()||scoped()[0];if(!target)return text('范围内没有零件');
+      const info=engineering.meshInfo(target), data=meshPick?.part.index===target.index?meshPick:null;
+      const selected=data && !data.mesh.points?engineering.geometry(target,data.mesh,data.triangle):null;
+      const src=data && scalar?.values.get(data.mesh);
+      const picked=src && selected?Array.from(src.subarray(data.triangle*3,data.triangle*3+3)):null;
+      const modes=engineering.fieldOptions(scoped());
+      if(target.points){delete modes.area;delete modes.quality;delete modes.slope;delete modes.density;modes.csv='导入的逐点标量';}
+      if(!Object.hasOwn(modes,state.scalarMode))state.scalarMode='z';
+      const swatches=engineering.palette.map(h=>'#'+h.toString(16).padStart(6,'0')).join(',');
+      return field('scalarMode','着色值',choices(modes,state.scalarMode))+
+        actions(button('autoScale','自动色阶',true),button('clearScale','恢复材质',false,!scalar))+
+        (scalar?`<div class="kml-legend"><span>${esc(engineering.fieldOptions(parts)[scalar.mode])}</span><div style="background:linear-gradient(90deg,${swatches})"></div>
+          <label>最小<input type="number" data-key="low" value="${scalar.low}" step="any"></label>
+          <label>最大<input type="number" data-key="high" value="${scalar.high}" step="any"></label>${button('rangeScale','应用范围')}</div>`:'')+
+        actions(button('template','标量模板 CSV'),button('readColors','读入标量'),button('exportField',target.points?'导出点值':'导出逐面均值',false,!scalar))+
+        text(target.points?'模板按点编号对齐，每点一行。':'模板按整机零件号和三角面号对齐，每面一行。数值超出范围时显示端点色。')+
+        `<b>${esc(partName(target))}</b>`+rows([['网格 / 有索引',`${info.meshes} / ${info.indexed}`],['引用顶点',info.vertices],['三角面',info.triangles],
+          ['开口边 / 异常边',`${info.open} / ${info.invalid}`],['退化面',info.degenerate],['最小坐标 mm',vec(target.min)],['最大坐标 mm',vec(target.max)]])+
+        (target.points?rows([['采样点数',target.points],...(data?.mesh.points?[['点编号',data.pointIndex+1],['坐标 mm',vec(data.point)],['标量',fmt(src?.[data.pointIndex])]]:[])]):'')+
+        (selected?rows([['三角面编号',selected.index+1],['点坐标 mm',vec(data.point)],['法向',vec(selected.normal)],
+          ['面积 mm²',fmt(selected.area)],['三边 mm',vec(selected.lengths)],['质量',fmt(selected.quality)],...(picked?[['顶点标量',vec(picked)]]:[])]):text('轻点模型查看所在三角面。等边三角形质量为 1，退化面为 0。'))+
+        actions(button('goWall','点测壁厚',false,!!target.points),button('blank','提取平板轮廓',false,!firstPart()||!!target.points))+
+        (pattern && pattern.part===target?rows([['板厚 mm',fmt(pattern.thickness)],['轮廓数',pattern.rings.length],['净面积 mm²',fmt(pattern.area)]])+button('outBlank','导出平板 DXF',true):text('先选单件。仅提取无折弯等厚平板的实际轮廓，保留孔洞。'));
+    }
+    function scanResults() {
+      if (scanToken) return button('stopScan','取消全件检查');
+      if (!checks) return '';
+      const r=checks;
+      return rows([['组合数',r.total],['重叠 / 接触',`${r.overlap} / ${r.contact}`],['表面相交 / 未判定',`${r.surface} / ${r.unknown}`],['已排除',r.clear]])+
+        actions(button('scanCSV','导出检查表'),button('restoreMask','恢复检查前显示'))+
+        r.rows.slice(0,r.limit).map((a,i)=>button('inspectPair-'+i,`${a.a+1} ↔ ${a.b+1} · ${clashText[a.kind]}${a.reason?' · '+a.reason:''}`)).join('')+
+        (r.limit<r.rows.length?button('morePairs','显示更多'):'');
+    }
+    async function inspectAssembly(mode) {
+      const token={};scanToken=token;checks=null;const mask=parts.map(p=>p.shown);
+      const target=mode==='scanSelected'?visible().filter(p=>chosen.has(p.index)):visible();state.clash=null;render();
+      try {
+        const r=await engineering.scan(target,{cancelled:()=>closed || scanToken!==token,progress:n=>status(`已复核 ${n} 个相邻组合`)});
+        if (!closed && scanToken===token) {checks={...r,mask,limit:25};status(`已检查 ${r.total} 对，重叠 ${r.overlap} 对，未判定 ${r.unknown} 对`);}
+      } finally {if(scanToken===token) {scanToken=null;render();}}
+    }
+    function scanReport() {
+      const header=['总组合,已排除,重叠,接触,表面相交,未判定', [checks.total,checks.clear,checks.overlap,checks.contact,checks.surface,checks.unknown].join(','),
+        '零件 A,零件 B,结果,X mm,Y mm,Z mm'];
+      const rows=checks.rows.map(r=>[r.a+1,r.b+1,clashText[r.kind],...(r.point||['','',''])].join(','));
+      return '\ufeff'+header.concat(rows).join('\r\n');
+    }
+
     function redrawModel() {
       const direction=state.direction, k=axes.indexOf(direction), normal=[0,0,0];
       normal[state.axis]=state.flip?1:-1;
-      const planes=state.clipped?[new T.Plane(new T.Vector3(...normal),state.offset*(state.flip?-1:1))]:null;
+      const planes=extraPlanes || (state.clipped?[new T.Plane(new T.Vector3(...normal),state.offset*(state.flip?-1:1))]:null);
       for (const [i,p] of parts.entries()) {
         let vec=sub(p.center,box.center);
         if (norm(vec)<modelSize*.001) vec=[Math.cos(2*Math.PI*i/parts.length),Math.sin(2*Math.PI*i/parts.length),.2];
         if (k>=0) { vec=[0,0,0]; vec[k]=(i-(parts.length-1)/2)*2/parts.length; } else vec=unit(vec);
-        p.delta=scale(vec,modelSize*state.explode*.75); p.group.position.fromArray(p.delta); p.group.visible=p.shown;
+        p.delta=add(p.move,scale(vec,modelSize*state.explode*.75)); p.group.position.fromArray(p.delta); p.group.visible=available(p);
         for (const o of p.group.children) {
-          const mat=o.material;
-          let color=state.colors ? palette[i%palette.length] : o.userData.color;
+          look.prepare(o);
+          const mat=o.material, init=o.userData.initial;
+          let color=state.colors ? palette[i%palette.length] : p.finish?.color??o.userData.color;
           if (state.tab==='clash') { if (p.index===state.a) color=0x4388ff; else if (p.index===state.b) color=0xff935b; }
-          else if (firstPart()===p) color=0x397bff;
+          else if (firstPart()===p && !p.finish && !['finish','appearance'].includes(state.tab)) color=0x397bff;
+          if (mat.emissive) mat.emissive.setHex(state.scope==='multi' && chosen.has(p.index) && !mat.vertexColors ? 0x103062 : init.emissive);
+          if (mat.vertexColors) color=0xffffff;
+          mat.roughness=p.finish?.roughness??init.roughness; mat.metalness=p.finish?.metalness??init.metalness;
           mat.color.setHex(color); mat.wireframe=state.wire;
-          mat.opacity=state.opacity; mat.transparent=mat.opacity<1; mat.depthWrite=!mat.transparent;
-          const needs=!!mat.clippingPlanes!==!!planes; mat.clippingPlanes=planes;
+          const smooth=state.smooth??!init.flat;
+          if(o.isMesh && smooth && !o.geometry.getAttribute('normal'))o.geometry.computeVertexNormals();
+          if(o.isMesh && mat.flatShading===smooth){mat.flatShading=!smooth;mat.needsUpdate=true;}
+          mat.opacity=state.opacity*(p.finish?.opacity??init.opacity);
+          const transparent=mat.opacity<1 || !!mat.alphaMap || (!p.finish && init.transparent);
+          if(mat.transparent!==transparent) mat.needsUpdate=true;
+          mat.transparent=transparent;mat.depthWrite=!transparent && init.depthWrite!==false;
+          const needs=mat.clippingPlanes?.length!==planes?.length; mat.clippingPlanes=planes;
           if (needs) mat.needsUpdate=true;
+          look.paint(o);
         }
       }
-      layer.updateMatrixWorld(true); requestPaint();
+      layer.updateMatrixWorld(true); s.refresh?.(); requestPaint();
     }
     function clearCut() {
-      state.clipped=false; cut=null;
+      state.clipped=false;cut=null;extraPlanes=null;clipLimits=null;facePlane=null;state.waitFace=false;
       if (sectionObj) {dispose(sectionObj);sectionObj=null;}
     }
     function slice() {
-      clearCut(); state.explode=0; state.clipped=true; redrawModel();
+      clearCut();resetMoves();state.explode=0;state.clipped=true;redrawModel();
       try {
         const items=scoped().filter(p=>p.shown);
         if (!items.length) fail('范围内没有可见零件');
@@ -733,11 +944,13 @@
       function drawNote(n) {
         const pts=n.points.map(rawPoint);
         if (!n.points.every(q=>byId.get(q.id)?.shown) || clipped(pts[0])) return;
-        if (pts.length>1) path(pts,n.kind==='pen'?'#ff704b':'#ffbf47',n.kind==='pen'?3:2);
+        if (window.KantuSpatialMeasure?.validShape(n)) {
+          for(const line of window.KantuSpatialMeasure.paths(n,pts))path(line,'#ffb542',2.5);
+        } else if (pts.length>1) path(pts,n.kind==='pen'?'#ff704b':'#ffbf47',n.kind==='pen'?3:2);
         if (n.kind!=='pen') mark(pts[0],n.text,'#ffbf47',photos.get(n.photo));
       }
       if (state.showNotes) {
-        for (const n of notes) drawNote(n);
+        for (const n of notes) if(noteInScope(n)) drawNote(n);
         for (const n of savedView?.notes||[]) if (byId.has(n.partIndex)) drawNote({text:n.text,points:[{id:n.partIndex,point:n.point}]});
       }
       if (state.pmi && pmi.length && !state.explode && visible().length===parts.length) {
@@ -756,6 +969,7 @@
           for (const line of p.lines||[]) path(line.map(v=>add(v,delta)),'#ffbf47');
         }
       }
+      if (shapeStart && state.tab==='notes' && byId.get(shapeStart.id)?.shown) mark(rawPoint(shapeStart),'第一点');
       if (pen) drawNote(pen);
       ports();
     }
@@ -766,17 +980,60 @@
     }
     function hit(e) {
       cast(e);
-      const h=ray.intersectObjects(visible().map(p=>p.group),true).find(h=>!clipped(h.point.toArray()));
+      ray.params.Points.threshold=Math.max(1e-6,modelSize*.018);
+      const h=ray.intersectObjects(visible().map(p=>p.group),true).find(h=>h.object.material.opacity>0 && !clipped(h.point.toArray()));
       if (!h) fail('请点选可见的零件表面');
       const {part:p,mesh}=h.object.userData, cam=s.camera();
       const half=cam.isOrthographicCamera?cam.top:cam.position.distanceTo(h.point)*Math.tan(cam.fov*Math.PI/360);
-      return {part:mesh.part, mesh, triangle:h.faceIndex-(mesh.index?0:mesh.first/3),point:sub(h.point.toArray(),p.delta),
+      if(mesh.points){
+        const i=h.object.userData.original?h.index:mesh.index?mesh.index.indexOf(h.index):h.index;
+        return {part:mesh.part,mesh,pointIndex:i,point:vertex(mesh,i)};
+      }
+      return {part:mesh.part, mesh, triangle:h.faceIndex-(mesh.index || h.object.userData.original || h.object.geometry.drawRange.start===0?0:mesh.first/3),point:sub(h.point.toArray(),p.delta),
         tolerance:Math.max(1e-6,half*32/(cam.zoom*stage.clientHeight)),visible:q=>!clipped(add(q,p.delta))};
     }
+    const spatial=window.KantuSpatialMeasure;
+    const combo=()=>Object.hasOwn(spatial.steps,state.filter);
+    const shapeMode=()=>Object.hasOwn(spatial.shapes,state.kind);
+    let shapeStart=null;
+    function combinedMeasurement(h) {
+      if(measurement){selections=[];measurement=null;}
+      const sequence=spatial.steps[state.filter][1], kind=sequence[selections.length];
+      if(kind!=='point' && h.mesh.points)fail('请选择具有对应特征的三角网格');
+      if(kind!=='point' && lastTopology?.mesh!==h.mesh) lastTopology={mesh:h.mesh,t:window.CadFeatureMeasure.topology(h.mesh)};
+      const pick=spatial.pick(kind,lastTopology?.t,h,s.native?.()||[]);
+      const next=[...selections,pick];
+      if(next.length===sequence.length) {
+        measurement=spatial.result(state.filter,next);status(measurement.text);
+      } else status(spatial.description(state.filter,next.length));
+      selections=next;render();
+    }
+    function beginShape(point,id) {
+      const anchor={id,point};
+      if(!shapeStart){shapeStart=anchor;status('起点已固定，请在同件上选择终点');render();return;}
+      const n=spatial.construct(state.kind,shapeStart,anchor,s.camera().getWorldDirection(new T.Vector3()).toArray());
+      if(state.draft.trim())n.text=state.draft.trim();
+      addNote(n);state.draft='';shapeStart=null;render();
+    }
+    function shapePanel() {
+      const hint=state.kind==='circle3d'?'先选择圆心，再选择圆周位置':state.kind==='square3d'?'在同一零件上选择对角两点':'在同一零件上选择起点和终点';
+      return `<div class="ksm-target"><strong>${hint}</strong><small>${shapeStart?'已选第一点，继续点选第二点。':'第二次点选时确定朝向，保存后与模型同步旋转。'}</small></div>`+
+        `<label class="kml-row">标签<input data-key="draft" maxlength="160" placeholder="可选" value="${esc(state.draft)}"></label>`+
+        (shapeStart?button('restartShape','重选起点'):'');
+    }
     function measure(h) {
+      if(combo())return combinedMeasurement(h);
       const filter=state.filter, api=window.CadFeatureMeasure;
+      if (h.mesh.points && !['distance','angle'].includes(filter)) fail('点集可用于点距或夹角测量');
       const count=['planeDistance','centerDistance','distance'].includes(filter)?2:filter==='angle'?3:1;
       if (measurement) {selections=[]; measurement=null;}
+      if (filter==='thickness') {
+        const thickness=engineering.thickness(byId.get(h.part.index),h.mesh,h.triangle,h.point);
+        measurement={kind:'dimension',text:`壁厚 ${fmt(thickness.value)} mm`,
+          details:`同件三角面 ${thickness.entry+1} 至 ${thickness.exit+1}，沿选面内法线至首个出口。曲面受网格精度影响。`,
+          points:[thickness.from,thickness.to].map(point=>({point,id:h.part.index}))};
+        selections=[];status(measurement.text);render();return;
+      }
       let pick={point:h.point,part:h.part};
       if (!['distance','angle'].includes(filter)) {
         if (!api) fail('特征测量模块未加载');
@@ -797,15 +1054,48 @@
       selections=picks; measurement={kind:'dimension',text:label,details,points:points.map(p=>({point:p.point,id:p.part.index}))};
       status(label); render();
     }
+    function noteOptions() {
+      const opts={model:'整个模型',part:'仅选中关联件时'};
+      views.forEach((v,i)=>opts['v'+i]='视图 · '+v.name);
+      configs.forEach((v,i)=>opts['c'+i]='配置 · '+v.name);
+      if (!Object.hasOwn(opts,state.noteScope)) state.noteScope='model';
+      return opts;
+    }
+    function noteScope() {
+      const k=state.noteScope, v=Number(k.slice(1));
+      if(k[0]==='v' && views[v]) return {kind:'view',name:views[v].name};
+      if(k[0]==='c' && configs[v]) return {kind:'config',name:configs[v].name};
+      return {kind:k==='part'?'part':'model'};
+    }
+    function noteInScope(n) {
+      const x=n.scope; if(!x || x.kind==='model')return true;
+      if (x.kind==='part') return n.points.some(q=>String(q.id)===state.scope || (state.scope==='multi' && chosen.has(q.id)) || (state.scope==='visible' && byId.get(q.id)?.shown));
+      return x.kind==='view'?x.name===state.viewName:x.name===state.configName;
+    }
+    function noteCaption(n) {
+      const x=n.scope;
+      return !x || x.kind==='model'?'整个模型':x.kind==='part'?'关联零件 '+[...new Set(n.points.map(p=>p.id+1))].join('、'):
+        (x.kind==='view'?'视图 · ':'配置 · ')+x.name;
+    }
     function addNote(n) {
       if (notes.length>=100) fail('单份审阅最多保存 100 条批注');
-      notes.push({...n,author:state.author,time:new Date().toISOString()}); changed('添加 '+n.text);
+      const scope=noteScope(); if(scope.kind==='part')state.scope=String(n.points[0].id);
+      notes.push({...n,scope,author:state.author,time:new Date().toISOString()}); changed('添加 '+n.text);
       state.showNotes=true; status('已添加批注'); render();
     }
     function tap(e) {
       const h=hit(e), id=h.part.index;
+      if (state.tab==='appearance' && look.tap(h))return;
+      if (state.tab==='cut' && state.waitFace) return clipByFace(h);
+      if (state.tab==='mesh') {meshPick=h;pattern=null;}
       if (state.tab==='measure') return measure(h);
       if (state.tab==='notes') {
+        if (mediaKind(state.kind)) {
+          if(!attachment) fail('请先选择音频或视频文件');
+          addNote({kind:state.kind,text:state.draft.trim()||attachment.name,media:attachment,points:[{point:h.point,id}]});
+          attachment=null;state.draft='';render();return;
+        }
+        if (shapeMode())return beginShape(h.point,id);
         if (state.kind==='photo' && !photo) fail('请先选择照片');
         if (state.kind==='text' && !state.draft.trim()) fail('请先输入批注文字');
         addNote({points:[{point:h.point,id}],kind:state.kind,text:state.draft.trim()||'照片',photo:state.kind==='photo'?photo:undefined});
@@ -814,7 +1104,8 @@
       if (state.tab==='clash') {
         if (state.nextB) state.b=id; else state.a=id;
         state.nextB=!state.nextB; state.clash=null; status(state.nextB?'请再选择零件 B':'已选两件，点击检查干涉');
-      } else {state.scope=String(id); status(partName(byId.get(id)));}
+      } else if(state.scope==='multi') {toggleChoice(id);status('已选 '+chosen.size+' 件');}
+      else {state.scope=String(id); status(partName(byId.get(id)));}
       if (state.clipped) slice();
       render();
     }
@@ -840,7 +1131,7 @@
       return {name,pose:pose(),mask:parts.map(p=>p.shown),style:{colors,wire,opacity,explode,direction,axis,offset,clipped,flip}};
     }
     function restore(v) {
-      clearCut(); parts.forEach((p,i)=>p.shown=v.mask[i]); Object.assign(state,v.style);
+      state.viewName=v.name;clearCut(); parts.forEach((p,i)=>p.shown=!p.removed && v.mask[i]); Object.assign(state,v.style);
       state.scope='visible'; state.clash=null; applyPose(v.pose);
       if (state.clipped) slice(); render(); status('已恢复 '+v.name);
     }
@@ -969,6 +1260,36 @@
         (cameraHint?text(cameraHint)+(native?'':button('cameraFile','系统拍照或选图')):'')+
         (photo?`<div class="kml-item"><img src="${photo}" alt="待放置照片"><span>点模型表面添加这张照片</span></div>`:'');
     }
+    let attachment=null;
+    const mime={mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',m4a:'audio/mp4',aac:'audio/aac',mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime'};
+    const mediaKind=k=>k==='audio'||k==='video';
+    function validAttachment(n) {
+      if(!mediaKind(n.kind)) return !n.media;
+      const media=n.media;if(!media || typeof media.name!=='string' || media.name.length>200 || typeof media.url!=='string' || media.url.length>17000000) return false;
+      const type=mime[media.name.split('.').pop().toLowerCase()];
+      if(typeof type!=='string'||!type.startsWith(n.kind+'/') || !media.url.startsWith('data:'+type+';base64,')) return false;
+      const raw=media.url.slice(media.url.indexOf(',')+1);return raw.length%4===0 && /^[A-Za-z0-9+/]+={0,2}$/.test(raw);
+    }
+    async function pickMedia() {
+      const kind=state.kind, exts=Object.keys(mime).filter(k=>mime[k].startsWith(kind+'/'));
+      const f=await window.KantuFiles.pick(exts);if(!f || closed || state.kind!==kind)return;
+      const ext=f.name.split('.').pop().toLowerCase();
+      if(!exts.includes(ext)||!f.bytes.length||f.bytes.length>12*1024*1024)fail('请选择相应格式且不超过 12 MiB 的附件');
+      const url=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('附件读取失败'));
+        reader.readAsDataURL(new Blob([f.bytes],{type:mime[ext]}));
+      });
+      if (closed || state.kind!==kind)return;
+      attachment={name:f.name.slice(-200),url};status('已选附件，点模型放置');render();
+    }
+    function mediaControl(n,i) {
+      if(!n.media)return '';
+      const tag=n.kind==='audio'?'audio':'video';
+      return `<${tag} controls playsinline preload="metadata" class="kml-media" src="${esc(n.media.url)}"></${tag}>`+button('saveMedia-'+i,'另存附件');
+    }
+    function saveMedia(i) {
+      const f=notes[i].media;return window.KantuFiles.save(f.name,Uint8Array.from(atob(f.url.slice(f.url.indexOf(',')+1)),c=>c.charCodeAt(0)));
+    }
     function checkReview(d) {
       if (d?.format!=='kantu-model-review' || d.version!==1 || d.model?.signature!==identity.signature)
         fail('审阅文件格式不支持或模型指纹不匹配');
@@ -976,7 +1297,8 @@
       const str=(x,n)=>typeof x==='string'&&x.length<=n;
       const coord=q=>byId.has(q?.id) && validPoint(q.point);
       const entry=n=>str(n?.text,500) && str(n.author,80) && str(n.time,50);
-      const goodNote=n=>entry(n) && ['text','photo','dimension','pen'].includes(n.kind) && list(n.points,1500) &&
+      const scopeOK=s=>s==null || ['model','part'].includes(s.kind) || (['view','config'].includes(s.kind) && str(s.name,100));
+      const goodNote=n=>entry(n) && scopeOK(n.scope) && (['text','photo','dimension','pen','video','audio'].includes(n.kind) || spatial.validShape(n)) && validAttachment(n) && list(n.points,1500) &&
         n.points.length && n.points.every(coord) && (n.kind!=='photo' ? !n.photo :
           str(n.photo,2000000) && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(n.photo));
       function goodView(v) {
@@ -1231,6 +1553,10 @@
     const rows=items=>`<dl>${items.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
     function massInfo() {
       if (!scoped().length) return text('请选择可分析的零件');
+      if (scoped().some(p=>p.points)) {
+        report=null; const b=merged(scoped());
+        return rows([['点数',scoped().reduce((n,p)=>n+(p.points||0),0)],['范围 mm',vec(b.size)]])+text('点集没有可验证的实体边界，无法估算质量及体积。')+button('goMesh','点集标量与属性',true);
+      }
       const r=report=analyze(scoped(),p=>p.density), unit=state.unit, k=units[unit];
       const density=Number(new Set(r.rows.map(p=>p.density)).size===1?r.rows[0].density:0);
       const material=materials.findIndex(a=>a[1]===density);
@@ -1248,15 +1574,15 @@
     }
     function tree() {
       const current=window.KantuFiles?.current?.(), bytes=current?.name===identity.name?current.bytes?.byteLength:null;
-      const properties=rows([['文件名',identity.name],['三角面',parts.reduce((n,p)=>n+p.triangles,0)],['模型指纹',identity.signature],
+      const properties=rows([['文件名',identity.name],['三角面',visible().reduce((n,p)=>n+p.triangles,0)],['模型指纹',identity.signature],
         ['文件大小',bytes?fmt(bytes/1024)+' KiB':'未提供'],['原位单位','毫米']]);
-      return `<details><summary>文件属性</summary>${properties}</details><details open><summary>结构树 · ${visible().length} / ${parts.length} 件可见</summary>
-        <div class="kml-tree"><b>${esc(identity.name)}</b>${parts.map((p,i)=>`<div><button data-do="part-${i}" class="${p===firstPart()?'kml-hot':''}">${esc(partName(p))}</button>
+      return `<details><summary>文件属性</summary>${properties}</details><details open><summary>结构树 · ${visible().length} / ${parts.filter(p=>!p.removed).length} 件可见</summary>
+        <div class="kml-tree"><b>${esc(identity.name)}</b>${parts.map((p,i)=>p.removed?'':`<div><button data-do="part-${i}" class="${p===firstPart()?'kml-hot':''}">${esc(partName(p))}</button>
         ${button('show-'+i,p.shown?'隐藏':'显示')}</div>${p.meshes.length>1?`<small>${p.meshes.length} 个子网格</small>`:''}`).join('')}</div></details>`;
     }
     const range=(name,label,value,min,max,step,suffix)=>`<label class="kml-row"><span>${label}</span>
       <input type="range" data-key="${name}" min="${min}" max="${max}" step="${step}" value="${value}"><output>${fmt(value)}${suffix}</output></label>`;
-    const configKey='kantu.model.config.v1:'+identity.signature;
+    const configKey='kantu.model.config.v1:'+identity.signature+(s.visibility?.().includes(false)?'.'+parts.map(p=>p.index).join('-'):'');
     let configs=[];
     function validateConfigFile(data) {
       if (data?.format!=='kantu-model-config' || data.version!==1 || data.model?.signature!==identity.signature)
@@ -1265,7 +1591,7 @@
         [c.colors,c.wire].every(x=>typeof x==='boolean') && ['radial','X','Y','Z'].includes(c.direction) &&
         Number.isFinite(c.opacity) && c.opacity>=.1 && c.opacity<=1 && Number.isFinite(c.explode) && c.explode>=0 && c.explode<=1 &&
         Array.isArray(c.parts) && c.parts.length===parts.length && c.parts.some(q=>q?.shown===true) &&
-        c.parts.every((q,i)=>q?.id===parts[i].index && typeof q.shown==='boolean' && Number.isFinite(q.density) && q.density>0 && q.density<1e6);
+        c.parts.every((q,i)=>q?.id===parts[i].index && typeof q.shown==='boolean' && (q.removed==null || (typeof q.removed==='boolean' && !(q.shown&&q.removed))) && (q.alias==null || (typeof q.alias==='string' && q.alias.length<=120 && q.alias.trim())) && Number.isFinite(q.density) && q.density>0 && q.density<1e6 && (q.finish==null || engineering.validFinish(q.finish)) && propsOK(q.properties));
       if (!Array.isArray(data.configs) || data.configs.length>30 || !data.configs.every(valid)) fail('配置中的零件或显示参数无效');
       return data.configs;
     }
@@ -1285,14 +1611,19 @@
       if (configs.some(c=>c.name===name)) fail('已有同名配置，请换一个名称');
       if (!visible().length) fail('至少保留一个可见零件');
       const {colors,wire,direction,explode,opacity}=state;
-      const saved={name,colors,wire,direction,explode,opacity,parts:parts.map(p=>({id:p.index,shown:p.shown,density:p.density}))};
-      storeConfigs([...configs,saved]); status('已保存配置 '+name);
+      const saved={name,colors,wire,smooth:!!state.smooth,direction,explode,opacity,parts:parts.map(p=>({id:p.index,shown:available(p),removed:p.removed,alias:p.name===p.originalName?undefined:p.name,density:p.density,finish:p.finish,properties:p.properties}))};
+      storeConfigs([...configs,saved]); state.configName=name;status('已保存配置 '+name);
     }
     function applyConfig(i) {
       const c=configs[i]; if (!c) return;
       stopAnimation(); clearCut(); state.scope='visible'; state.clash=null;
       for (const k of ['wire','colors','opacity','explode','direction']) state[k]=c[k];
-      c.parts.forEach((q,j)=>{parts[j].shown=q.shown;parts[j].density=q.density;});
+      resetMoves();state.smooth=c.smooth===true;clearScalar();state.configName=c.name;state.viewName=null;finishHistory.length=0;propHistory.length=0;
+      c.parts.forEach((q,j)=>{
+        const p=parts[j]; look.restorePart(p,!!q.removed);p.name=q.alias||p.originalName;p.group.name=p.name;
+        p.shown=q.shown;p.density=q.density;p.finish=q.finish??null;p.properties={...(q.properties||p.baseProperties)};
+      });
+      invalidateVisibility();
       status('已应用配置 '+c.name);
     }
     async function importConfigs() {
@@ -1320,37 +1651,49 @@
     }
 
     function assemblyInfo() {
-      const single=firstPart(), noSplit=parts.length<2;
-      return actions(button('isolate','隔离选件',false,!single),button('all','显示全部'),button('focus','聚焦',false,!single))+
+      const single=firstPart() || (state.scope==='multi' && chosen.size), noSplit=parts.length<2;
+      return `<label class="kml-row"><input data-key="query" type="search" placeholder="零件名、属性名、属性值">${button('queryParts','查找并选中')}</label>`+
+        actions(button('isolate','隔离选件',false,!single),button('all','显示全部'),button('focus','聚焦',false,!single))+
         (noSplit?text('当前模型只有一个几何零件。'):field('direction','拆解方向',choices({radial:'按中心向外',X:'沿 X 轴',Y:'沿 Y 轴',Z:'沿 Z 轴'},state.direction))+
         range('explode','拆解',Math.round(state.explode*100),0,100,1,'%')+actions(button('play','演示拆解'),button('collapse','原位装配')))+
+        actions(button('flat','平面着色',!state.smooth&&!state.wire),button('smooth','光滑着色',state.smooth&&!state.wire))+
+        actions(button('drag','单件拖动',state.drag),button('resetMove','所选复位',false,!single),button('resetMoves','全部复位'))+
+        (state.drag?text('在模型上拖动单件，仅改变显示位置。位移不计入物性、干涉或网格导出。'):'')+
         actions(button('colors','分件着色',state.colors),button('wire','线框',state.wire),button('ghost','透视内部',state.opacity<1))+
         range('opacity','不透明度',Math.round(state.opacity*100),10,100,1,'%')+button('manageConfig','装配配置')+tree();
     }
     function cutInfo() {
+      if (extraPlanes) return text(facePlane?'已沿选中面的法向剖切。':'已启用六面剖切盒。');
       if (!cut) return text(state.clipped?'当前范围没有有效交线。':'剖切已关闭。');
       return rows([['截面积',cut.area===null?'轮廓未闭合':fmt(cut.area)+' mm²'],['交线总长',fmt(cut.perimeter)+' mm'],
         ['相交零件',cut.contours.length]])+text('橙色显示选定范围内可见件的实际交线。面积按各零件分别扣孔后相加。')+button('out-dxf','导出截面 DXF');
     }
     function cutPanel() {
       const axis=state.axis, step=(box.size[axis]||1)/500;
-      return actions(...xyz.map(i=>button('axis-'+i,axes[i]+' 轴',axis===i)),button('flip','反向',state.flip))+
+      return cutTools()+actions(...xyz.map(i=>button('axis-'+i,axes[i]+' 轴',!extraPlanes&&axis===i)),button('flip','反向',state.flip))+
         range('offset','位置',state.offset,box.min[axis],box.max[axis],step,' mm')+
         `<label class="kml-row">精确位置 mm<input data-key="cutAt" type="number" step="any" value="${fmt(state.offset)}"></label>`+
         actions(button('clip',state.clipped?'关闭剖切':'开启剖切',state.clipped),button('middle','居中'))+
         `<div class="kml-cut-result">${cutInfo()}</div>`;
     }
     function clashPanel() {
-      if (parts.length<2) return text('至少需要两个独立零件。请打开含多个零件的装配模型。');
+      const candidates=visible();
+      if (candidates.length<2) return text('至少需要两个可见零件。请在装配页显示其他零件。');
+      if(!available(byId.get(state.a)))state.a=candidates[0].index;
+      if(!available(byId.get(state.b)))state.b=candidates.find(p=>p.index!==state.a).index;
       const r=state.clash;
       return field('a','零件 A',partOptions(state.a))+field('b','零件 B',partOptions(state.b))+
         actions(button('check','检查干涉',true),button('pair','仅看这两件'),button('all','显示全部'))+
         (r?`<p class="kml-result">${esc(clashText[r.kind])}</p>`+(r.point?rows([['检测位置',vec(r.point)+' mm']]):''):'')+
-        text('蓝色为 A，橙色为 B。按原位网格检测三角面交叉和实体包含。接触与实体重叠分开显示。');
+        text('蓝色为 A，橙色为 B。按原位网格检测三角面交叉和实体包含。接触与实体重叠分开显示。')+
+        actions(button('scanAll','全部可见件检查',true,!!scanToken),button('scanSelected','检查多选件',false,!!scanToken||chosen.size<2))+scanResults();
     }
     function measurePanel() {
-      return field('filter','几何过滤',choices(filters,state.filter))+
+      const options={...filters,...Object.fromEntries(Object.entries(spatial.steps).map(([key,v])=>[key,v[0]]))};
+      return field('filter','几何过滤',choices(options,state.filter))+
         (measurement?`<p class="kml-result">${esc(measurement.text)}</p>`+text(measurement.details):
+        combo()?`<div class="ksm-target"><strong>${spatial.description(state.filter,selections.length)}</strong>
+          <small>按装配原位和无限支撑线、面计算，曲边按网格估算。</small></div>`:
         text(state.filter==='angle'?'依次点选三个位置，第二点是顶点。':'在模型上点选符合过滤条件的几何要素。结果按装配原位计算。'))+
         actions(button('dimension','保存为尺寸批注',true,!measurement),button('resetMeasure','清空测量'));
     }
@@ -1365,6 +1708,7 @@
         pmi.map((m,i)=>`<div class="kml-pmi" data-source="${esc(m.id)}"><b>${esc(m.id)} · ${esc(m.text)}</b>
           <small>${esc(m.entity)}</small>${m.point?text('原位坐标 '+vec(m.point)+' mm'):text('未确认三维锚点，仅显示原文')}
           ${actions(button('pmiLocate-'+i,'定位',state.focusPmi===i,!m.point),button('pmiShow-'+i,m.hidden?'显示':'隐藏',false,!m.point))}
+          ${m.anchors.length>1?actions(...m.anchors.map((a,j)=>button(`instance-${i}-${j}`,`定位 ${j+1} · ${vec(a.point)}`))):''}
           <details><summary>来源与几何关联</summary>${text(m.sources.join('、'))}${m.anchors.map(a=>text(a.chain.join(' → '))).join('')}</details></div>`).join('');
     }
     function locatePmi(i) {
@@ -1376,15 +1720,17 @@
       controls.update(); camera.updateMatrixWorld(); status(`${m.id} · ${m.text}`);
     }
     function notesPanel() {
-      return field('kind','批注类型',choices({text:'文字',pen:'手绘',dimension:'尺寸',photo:'照片'},state.kind))+
+      return field('noteScope','批注范围',choices(noteOptions(),state.noteScope))+field('kind','批注类型',choices({text:'文字',pen:'手绘',dimension:'尺寸',photo:'照片',audio:'语音文件',video:'视频文件',...spatial.shapes},state.kind))+
         `<label class="kml-row">署名<input data-key="author" maxlength="40" value="${esc(state.author)}" placeholder="可选"></label>`+
-        (state.kind==='pen'?text('在模型表面起笔，沿当前视平面绘制。切换批注类型可继续旋转。'):
+        (shapeMode()?shapePanel():state.kind==='pen'?text('在模型表面起笔，沿当前视平面绘制。切换批注类型可继续旋转。'):
         state.kind==='dimension'?button('tab-measure','前往测量并保存尺寸',true):
         `<label class="kml-row">内容<input data-key="draft" maxlength="160" value="${esc(state.draft)}" placeholder="输入后点模型定位"></label>`+
-        (state.kind==='photo'?photoControls():''))+
+        (state.kind==='photo'?photoControls():mediaKind(state.kind)?
+          actions(button('pickMedia',attachment?'更换附件':'导入附件',true),attachment?button('clearMedia','撤销附件'):'')+
+          text(attachment?attachment.name+' · 请点选绑定位置':'单个文件不超过 12 MiB。内嵌播放取决于设备解码能力，可另存原文件。'):''))+
         actions(button('toggleNotes',`批注 ${notes.length+(savedView?.notes?.length||0)}`,state.showNotes),button('togglePmi',`PMI ${pmi.length}`,state.pmi && pmi.length>0,!pmi.length))+
         (!pmi.length?text('当前场景未识别到 PMI 制造标注。'):button('tab-pmi','查看制造信息来源'))+
-        notes.map((n,i)=>`<div class="kml-item">${n.photo?`<img src="${n.photo}" alt="批注照片">`:''}<span>${esc(n.text)}<small>${esc(n.author)} ${esc(n.time.slice(0,10))}</small></span>${button('delete-'+i,'移除')}</div>`).join('')+
+        notes.map((n,i)=>`<div class="kml-item">${n.photo?`<img src="${n.photo}" alt="批注照片">`:''}<span>${esc(n.text)}<small>${esc(noteCaption(n))}${noteInScope(n)?'':'（当前隐藏）'}</small><small>${esc(n.author)} ${esc(n.time.slice(0,10))}</small></span>${button('delete-'+i,'移除')}</div>${mediaControl(n,i)}`).join('')+
         reviewButtons()+`<details><summary>审阅历史 · ${history.length}</summary>${history.map(e=>text([e.time.slice(0,16).replace('T',' ')+' UTC',e.author,e.text].filter(Boolean).join(' · '))).join('')}</details>`;
     }
     function viewPanel() {
@@ -1395,40 +1741,57 @@
     }
     function savePanel() {
       return `<b>原位模型</b>`+actions(button('out-stl','STL',true),button('out-obj','OBJ'),button('out-glb','GLB'))+
-        text('按选取范围导出完整三角网格，不包含拆解与剖切。STL、OBJ 为毫米，GLB 为米。')+
+        text('按选取范围导出可见三角网格，不含隐藏件、移出件、显示位移、剖切、收缩和贴图。STL、OBJ 为毫米，GLB 为米。')+
         actions(button('out-png','主视图 PNG'),button('out-csv','物性表 CSV'))+reviewButtons()+
         text('审阅文件包括批注、照片、视图与历史，需配合同一模型打开。')+
         (xrAvailable?button('ar','AR 平面放置',true)+text('点按圆环放置后可锁定视角、缩放和剖切。进入 AR 会请求可选相机访问，锁定时才读取单帧。无法读取时只锁定模型和视角，背景保持实时。无屏幕控件时点按依次切换比例、三轴中剖、锁定、解锁与重新放置。'):
         text('AR 需要安全环境、WebXR 和平面检测支持。此处不可用，可导出 GLB 在兼容设备上查看。'))+tree();
     }
-    const panels={mass:massInfo,assembly:assemblyInfo,config:configPanel,cut:cutPanel,clash:clashPanel,measure:measurePanel,pmi:pmiPanel,notes:notesPanel,views:viewPanel,save:savePanel};
+    function invalidateVisibility() {
+      checks=null;state.clash=null;pattern=null;scanToken=null;meshPick=null;clearScalar();clearCut();
+      for(const p of parts) if(!available(p)) chosen.delete(p.index);
+      if(!scoped().length)state.scope='visible';
+    }
+    const look=window.KantuModelAppearance.create({T,parts,scope:scoped,state,first:firstPart,root,button,actions,field,choices,
+      esc,text,range,render,status,clearScalar,layer,chosen,invalidate:invalidateVisibility,maxTexture:s.renderer.capabilities.maxTextureSize});
+    const panels={mass:massInfo,finish:finishPanel,appearance:look.panel,mesh:meshPanel,assembly:assemblyInfo,config:configPanel,cut:cutPanel,clash:clashPanel,measure:measurePanel,pmi:pmiPanel,notes:notesPanel,views:viewPanel,save:savePanel};
     function render() {
       if (closed) return;
       root.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.do==='tab-'+state.tab)));
       const scope=$('.kml-scope');
-      scope.hidden=['clash','notes','views','measure','pmi','config'].includes(state.tab);
-      scope.innerHTML=scope.hidden?'':field('scope','范围',option('all',`整机 · ${parts.length} 件`,state.scope)+
-        option('visible',`可见 · ${visible().length} 件`,state.scope)+partOptions(state.scope));
-      overlay.classList.toggle('kml-drawing',state.tab==='notes' && state.kind==='pen');
+      scope.hidden=['clash','views','measure','pmi','config'].includes(state.tab);
+      scope.innerHTML=scope.hidden?'':field('scope','范围',option('all',`当前全部 · ${visible().length} 件`,state.scope)+
+        option('visible',`可见 · ${visible().length} 件`,state.scope)+option('multi',`多选 · ${chosen.size} 件`,state.scope)+partOptions(state.scope))+
+        (state.scope==='multi'?multiPanel():'');
+      overlay.classList.toggle('kml-drawing',(state.tab==='notes' && state.kind==='pen') || (state.tab==='assembly' && state.drag));
       $('.kml-ports').classList.toggle('kml-multi',state.multi);
+      body.querySelectorAll('.kml-media').forEach(el=>el.pause());
       body.innerHTML=panels[state.tab](); redrawModel();
     }
 
     function stopAnimation() { cancelAnimationFrame(animation); animation=0; }
     function tab(key) {
       if (state.tab!==key) {cancelCapture();leaveXR();}
+      if (key!=='clash') scanToken=null;
+      if (key!=='appearance') look.leave();
+      if (key!=='notes')shapeStart=null;
+      if (!Object.hasOwn(panels,key)) fail('未知三维工具');
       stopAnimation(); pen=null; state.tab=key;
       if (key==='cut') slice();
-      if (key==='clash') {clearCut(); state.explode=0; state.clash=null;state.nextB=false;}
-      if (key!=='cut') status(({mass:'轻点零件查看物性，拖动旋转',assembly:'轻点零件或使用结构树选择',config:'保存或切换装配配置',measure:'请在模型上点选',
+      if (['mass','pmi','clash'].includes(key)) resetMoves();
+      if (key==='clash') {clearScalar();clearCut(); state.explode=0; state.clash=null;state.nextB=false;}
+      if (key!=='cut') status(({mass:'轻点零件查看物性，拖动旋转',finish:'点选零件后编辑表面材质',appearance:'点选可见件，检查材质和网格',mesh:'轻点网格查看面属性和局部尺寸',assembly:'轻点零件或使用结构树选择',config:'保存或切换装配配置',measure:'请在模型上点选',
         pmi:'制造信息 · 选择源记录查看关联几何',notes:'选定批注类型后点模型放置',views:'调整视角后可记录当前视图',save:'选择导出格式',clash:'依次点选两个零件'})[key]);
       render(); $('.kml-scroll').scrollTop=0;
       $('nav [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
     function change(el) {
+      if(el.dataset.pick!=null) {toggleChoice(Number(el.dataset.pick));if (state.clipped) slice();render();return;}
+      if(look.change(el))return;
       const key=el.dataset.key, val=el.value, num=Number(val);
-      if (key==='kind') {cancelCapture();cameraHint='';}
-      if (key==='scope') {state.scope=val; if (state.clipped) slice();}
+      if (key==='kind') {cancelCapture();cameraHint='';attachment=null;shapeStart=null;}
+      if (key==='scalarMode') {state.scalarMode=val;clearScalar();render();return;}
+      if (key==='scope') {meshPick=null;pattern=null;state.scope=val; if (state.clipped) slice();}
       else if (key==='density' || key==='material') {
         if (key==='material' && num<0) { $('[data-key=density]').focus(); return; }
         const density=key==='density'?num:materials[num]?.[1];
@@ -1439,12 +1802,15 @@
         state.offset=num; slice();
       } else if (key==='a' || key==='b') {state[key]=num;state.clash=null;}
       else if (key==='filter') {state.filter=val;measurement=null;selections=[];}
-      else if (['unit','kind','direction'].includes(key)) state[key]=val;
+      else if (['unit','kind','direction','noteScope'].includes(key)) state[key]=val;
       else return;
       render();
     }
     function slide(el) {
       const n=Number(el.value), key=el.dataset.key;
+      if (key==='faceOffset') {facePlane.offset=n;applyFace();el.nextElementSibling.textContent=fmt(n)+' mm';return;}
+      if (key==='maAngle' || key==='maShrink') {el.nextElementSibling.textContent=n+(key==='maAngle'?'°':'%');return;}
+      if (['alpha','metal','rough'].includes(key)) {el.nextElementSibling.textContent=n+'%';return;}
       if (key==='offset') {
         state.offset=n; $('[data-key=cutAt]').value=fmt(n); slice();
       } else {
@@ -1466,7 +1832,7 @@
       animation=requestAnimationFrame(tick);
     }
     function toggleVisible(indices) {
-      for (const p of parts) p.shown=!indices || indices.includes(p.index);
+      for (const p of parts) p.shown=!p.removed && (!indices || indices.includes(p.index));
       if (state.clipped) slice(); redrawModel(); fit();
     }
     function setView(key) {
@@ -1482,11 +1848,13 @@
     async function command(id) {
       const [key,value]=id.split('-'), i=Number(value);
       if (key==='tab') return tab(value);
+      if (key==='showAppearance') return tab('appearance');
+      if (key.startsWith('ma') && key!=='markAll' && key!=='manageConfig') return look.action(key,i);
       if (key==='view') return setView(value);
       if (key==='out') return save(value);
       if (key==='ar') return placeXR();
       if (key==='finish') {
-        if (state.draft.trim() || photo) {
+        if (state.draft.trim() || photo || attachment) {
           $('.kml-confirm').hidden=true; tab('notes');
           status('还有未定位的批注，请点模型放置后另存'); return;
         }
@@ -1496,7 +1864,46 @@
       if (key==='close') return askClose();
       if (key==='cancel') { $('.kml-confirm').hidden=true;return; }
       if (key==='fit') return fit();
+      if(key==='smooth'||key==='flat'){state.wire=false;state.smooth=key==='smooth';}
+      if(key==='faceCut'){clearCut();state.waitFace=true;status('请点击一个网格表面');}
+      if(key==='faceFlip'){facePlane.reverse=!facePlane.reverse;applyFace();}
+      if(key==='clipBox')applyBox();
+      if(key==='resetCut'){clearCut();status('裁切已关闭');}
+      if(key==='drag'){clearCut();state.drag=!state.drag;status(state.drag?'拖动单件，选中后可复位':'已恢复旋转');}
+      if(key==='resetMove')for (const p of scoped())p.move=[0,0,0];
+      if(key==='resetMoves'||key==='collapse')resetMoves();
+      if (key==='queryParts') queryParts();
+      if (key==='setProp'||key==='removeProp') editProperties(key==='removeProp');
+      if (key==='undoProp') for(const [p,props] of propHistory.pop()||[])p.properties=props;
+      if (key==='propCSV') return window.KantuFiles.save(identity.name+'.properties.csv',propertyCSV());
+      if (key==='markAll') for (const p of visible()) chosen.add(p.index);
+      if (key==='clearChoice') chosen.clear();
+      if (key==='invert') for (const p of visible()) toggleChoice(p.index);
+      if (key==='applyFinish' || key==='resetFinish') editFinish(key==='resetFinish');
+      if (key==='undoFinish') {for (const [p,f] of finishHistory.pop()||[]) p.finish=f; status('已撤销材质修改');}
+      if (key==='goMesh') return tab('mesh');
+      if (key==='goWall') {state.filter='thickness';measurement=null;selections=[];return tab('measure');}
+      if (key==='autoScale' || key==='rangeScale') setScalar(key==='rangeScale');
+      if (key==='clearScale') clearScalar();
+      if (key==='readColors') return readColors();
+      if (key==='template' || key==='exportField') {
+        const scope=key==='template'?visible():visible().filter(p=>scalar.values.has(p.meshes[0]));
+        return window.KantuFiles.save(identity.name+'.'+key+'.csv',engineering.scalarCSV(scope,identity.signature,key==='template'?null:scalar));
+      }
+      if (key==='blank') {const part=firstPart();pattern=null;pattern={part,...engineering.flatPattern(part)};}
+      if (key==='outBlank' && pattern) return window.KantuFiles.save(identity.name+'.blank.dxf',engineering.patternDXF(pattern));
+      if (['scanAll','scanVisible','scanSelected'].includes(key)) return inspectAssembly(key);
+      if (key==='stopScan') {scanToken=null;status('已取消检查');}
+      if (key==='morePairs') checks.limit+=25;
+      if (key==='restoreMask') {parts.forEach((p,i)=>p.shown=!p.removed && checks.mask[i]);redrawModel();fit();}
+      if (key==='scanCSV') return window.KantuFiles.save(identity.name+'.interference.csv',scanReport());
+      if (key==='inspectPair') {
+        const r=checks.rows[i];state.a=r.a;state.b=r.b;state.clash=r;toggleVisible([r.a,r.b]);status(clashText[r.kind]);
+      }
       if (key==='play') return animate();
+      if (key==='pickMedia')return pickMedia();
+      if (key==='clearMedia')attachment=null;
+      if (key==='saveMedia')return saveMedia(i);
       if (key==='photo') return choosePhoto();
       if (key==='camera') return openCamera();
       if (key==='cameraFile') return captureFile();
@@ -1510,14 +1917,14 @@
       if (['wire','bbox','center','colors','multi'].includes(key)) state[key]=!state[key];
       if (key==='ghost') state.opacity=state.opacity===1 ? .35 : 1;
       if (key==='ortho') window.toggleProjection?.();
-      if (key==='part') pickPart(parts[i]);
-      if (key==='show') {
+      if (key==='part' && !parts[i].removed) pickPart(parts[i]);
+      if (key==='show' && !parts[i].removed) {
         if (parts[i].shown && visible().length===1) fail('至少保留一个可见零件');
-        parts[i].shown=!parts[i].shown; if (state.clipped) slice();
+        parts[i].shown=!parts[i].shown; invalidateVisibility();
       }
-      if (key==='isolate') toggleVisible([firstPart().index]);
+      if (key==='isolate') {toggleVisible(scoped().map(p=>p.index));invalidateVisibility();}
       if (key==='all') toggleVisible(null);
-      if (key==='focus') {pickPart(firstPart()); fit([firstPart()]);}
+      if (key==='focus') {const target=scoped();for(const p of target)p.shown=true;fit(target);}
       if (key==='collapse') {stopAnimation();state.explode=0;redrawModel();fit();}
       if (key==='axis') {state.axis=i;state.offset=box.center[i];slice();}
       if (key==='middle') {state.offset=box.center[state.axis];slice();}
@@ -1526,12 +1933,17 @@
       if (key==='pair') toggleVisible([state.a,state.b]);
       if (key==='check') {
         const a=byId.get(state.a), b=byId.get(state.b);
-        state.clash=interference(a,b); a.shown=b.shown=true; status(clashText[state.clash.kind]);
+        if(!available(a)||!available(b))fail('请先选择两个可见件');
+        state.clash=interference(a,b); status(clashText[state.clash.kind]);
       }
+      if (key==='restartShape') {shapeStart=null;status('请重新选择起点');}
       if (key==='resetMeasure') {measurement=null;selections=[];status('请重新点选');}
       if (key==='toggleNotes') state.showNotes=!state.showNotes;
       if (key==='togglePmi') state.pmi=!state.pmi;
       if (key==='pmiLocate') locatePmi(i);
+      if (key==='instance') {
+        const j=Number(id.split('-')[2]);pmi[i].point=pmi[i].anchors[j].point;locatePmi(i);
+      }
       if (key==='pmiShow') {pmi[i].hidden=!pmi[i].hidden; if(!pmi[i].hidden) state.pmi=true;}
       if (key==='pmiAll') {state.pmi=true;state.focusPmi=null;for (const m of pmi) m.hidden=false;}
       if (key==='manageConfig') return tab('config');
@@ -1549,16 +1961,18 @@
       if (key==='snapshot') {
         if (views.length>=30) fail('单份审阅最多记录 30 个视图');
         const name=$('[data-key=viewName]').value.trim()||`视图 ${views.length+1}`;
-        views.push(snapshot(name)); changed('记录视图 '+name);status('已记录 '+name);
+        if (views.some(v=>v.name===name)) fail('已有同名视图，请更换名称');
+        state.viewName=name;views.push(snapshot(name)); changed('记录视图 '+name);status('已记录 '+name);
       }
       render();
     }
     function askClose() {
-      if (!dirty && !state.draft.trim() && !photo) close();
+      if (!dirty && !state.draft.trim() && !photo && !attachment) close();
       else $('.kml-confirm').hidden=false;
     }
     function back() {
       if (capture) {cancelCapture();return true;}
+      if (shapeStart) {shapeStart=null;render();return true;}
       if (xrSession || xrRequest) {leaveXR();return true;}
       if (!$('.kml-confirm').hidden) $('.kml-confirm').hidden=true;
       else if (state.tab!=='mass') tab('mass');
@@ -1568,9 +1982,10 @@
     const resize=new ResizeObserver(()=>{requestPaint();});
     function close() {
       if (closed) return; closed=true; active=null; stopAnimation(); cancelAnimationFrame(pending);
+      body.querySelectorAll('.kml-media').forEach(el=>el.pause()); attachment=null;
       cancelCapture(); photos.clear(); abort.abort(); resize.disconnect(); controls.removeEventListener('change',requestPaint);
       leaveXR();
-      clearCut(); dispose(layer); s.model.visible=wasVisible; s.renderer.localClippingEnabled=localClipping;
+      scanToken=null;clearScalar();clearCut();look.dispose();dispose(layer); s.model.visible=wasVisible; s.renderer.localClippingEnabled=localClipping;
       for (const [o,visible] of previous) o.visible=visible;
       if (home.parentNode) home.replaceWith(view);
       root.remove(); controls.enabled=locked; applyPose(original); s.refresh?.();
@@ -1607,15 +2022,15 @@
         const start=firstTap; firstTap=null;
         if (start && e.isPrimary && Math.hypot(start[0]-e.clientX,start[1]-e.clientY)<6) tap(e);
       });
-      on(overlay,'pointerdown',penStart);on(overlay,'pointermove',penMove);on(overlay,'pointerup',penEnd);
-      on(overlay,'pointercancel',()=>{pen=null;requestPaint();});
+      on(overlay,'pointerdown',dragStart);on(overlay,'pointermove',dragMove);on(overlay,'pointerup',dragEnd);
+      on(overlay,'pointercancel',e=>dragEnd(e,true));
       on(document,'keydown',e=>{ if(e.key==='Escape' && !document.querySelector('dialog[open]')) {e.preventDefault();back();} });
       tab('mass');
       requestAnimationFrame(()=>{if(!closed)fit();});
       if (window.isSecureContext && navigator.xr?.isSessionSupported && T.PerspectiveCamera)
         navigator.xr.isSessionSupported('immersive-ar').then(ok=>{xrAvailable=ok; if (state.tab==='save') render();}).catch(()=>{});
     } catch (error) {close();throw error;}
-    return {close,back};
+    return {close,back,tab,visible};
   }
   let active=null;
   function open() {
@@ -1627,9 +2042,9 @@
   }
   function modelParts() {
     if (!window.KantuScene?.model?.children?.length) fail('请先打开三维模型');
-    return groupMeshes(sourceMeshes(window.KantuScene));
+    return active?active.visible():groupMeshes(sourceMeshes(window.KantuScene));
   }
   window.KantuModelLab=Object.freeze({open,close:()=>active?.close(),back:()=>active?.back()??false,
-    modelParts,toGLB:()=>exportMesh(modelParts(),'glb'),
+    modelParts,vertex,faces,tab:key=>active?.tab(key),toGLB:()=>exportMesh(modelParts(),'glb'),
     groupMeshes,analyze,section,profile,interference,exportMesh,exportProfile,exportReport});
 })();

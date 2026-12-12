@@ -1,15 +1,19 @@
 # 图纸协作服务 HTTP API v1
 
+[分块续传、多人同步审图、受控分享、回收站、ZIP、个人清单及项目管理契约](TRANSFER.md) 给出了扩展接口、字节上限与重试规则。
+
 服务以站点根路径对外提供 HTTP。默认地址为 `http://127.0.0.1:8765`。每次跨设备访问使用部署者配置的 HTTPS 域名。网页管理入口为 `/`，`GET /healthz` 用于存活检查。
 
 ## 通用约定
 
 - 登录成功后使用请求头 `Authorization: Bearer <token>`。身份凭据不进入 URL。登录、存活检查、固定的网页资源和持签名链接的指定分享是公开入口。
-- 有正文的请求使用 `application/json` 和 UTF-8，文件上传使用 `application/octet-stream`。提供准确的 `Content-Length`。不接收分块传输、表单上传或重复参数。JSON 最大 64 KiB。
-- 所有成功业务请求返回 HTTP 200，预检为 204。列表为 `{ "items": [...] }`。ID 是 32 位小写十六进制字符串，时间是 Unix 秒，版本号从 1 开始，文件大小以字节计。
+- 有正文的请求使用 `application/json` 和 UTF-8，文件上传使用 `application/octet-stream`。提供准确的 `Content-Length`。不接收 HTTP Transfer-Encoding 分块、表单上传或重复参数。应用层分块通过独立的上传会话完成。JSON 最大 64 KiB。
+- 成功业务请求返回 HTTP 200，区间下载返回 206，预检为 204。列表为 `{ "items": [...] }`。ID 是 32 位小写十六进制字符串，时间是 Unix 秒，版本号从 1 开始，文件大小以字节计。
 - 下表中 `W` 表示 `/v1/workspaces/{workspaceId}`，`F` 表示 `/v1/files/{fileId}`。路径参数替换为实际 ID，查询参数用 UTF-8 做 URL 编码。字段后缀 `?` 表示可选。
 - 文件下载始终为 `application/octet-stream`，附 `Content-Disposition: attachment`、`X-Content-Sha256` 和 `X-File-Version`。不要执行或内嵌用户提供的文件。
 - 失败返回 `{ "error": { "code": "...", "message": "..." } }`。400 入参非法，401 缺少有效会话，403 权限不足或来源被拒，404 不存在或不属于当前用户，409 版本、重试键、审批、配额或状态冲突，410 分享或发放失效，413 超限，415 类型错误，429 登录繁忙，503 存储不可用。
+
+仅本服务的本地账号可以登录。第三方账号、厂商会员及厂商接口凭证不能代替本地账号或 Bearer 会话。跨源白名单是浏览器访问约束，对成员接口仍逐次核验当前账号、工作区和资源权限。
 
 ## 登录和工作区
 
@@ -51,18 +55,18 @@
 
 ## 离线同步
 
-1. 每个账户和工作区分别保存同步游标。`GET W/changes?after=0` 从头读取，返回 `{items:[{seq,kind,id,fileId,createdAt}],cursor,hasMore}`。每次最多 200 个事件，`seq` 不保证连续。`kind` 有 `folder`、`file`、`comment`、`message`、`approval`。用 `fileId` 拉取相应文件或批注，其他类型刷新相应列表。
+1. 每个账户和工作区分别保存同步游标。`GET W/changes?after=0` 从头读取，返回 `{items:[{seq,kind,id,fileId,createdAt}],cursor,hasMore}`。每次最多 200 个事件，`seq` 不保证连续。`kind` 有 `folder`、`file`、`comment`、`message`、`approval`、`project`。用 `fileId` 拉取相应文件或批注，其他类型刷新相应列表。
 2. 只有在本地成功应用整批变化后才保存 `cursor`。`hasMore` 为真时继续用该值作为 `after`。每轮重取工作区、角色和收件箱。权限变化、发放、分享和审计使用各自接口。被移出后停止重试并按本地策略处置缓存。
-3. 登录后的写请求可附 `Idempotency-Key`，建议为每次操作生成一个随机 UUID。取值 1–128 个 ASCII 字母、数字或 `._:-`。同账户同键同请求返回原业务结果，不重复写入。改用不同正文、文件、目标或基础版本时须换新键，否则 409 `key_reused`。服务持久保留成功请求结果，并在重放前重新检查权限。注销、登录和匿名领取不使用此机制。转交后原所有者已失去权限，应重新查询工作区确认结果。
+3. 普通登录后写请求可附 `Idempotency-Key`。实时信令、导出、分块接收、合并和取消使用各自的状态规则。建议为每次操作生成一个随机 UUID。取值 1–128 个 ASCII 字母、数字或 `._:-`。同账户同键同请求返回原业务结果，不重复写入。改用不同正文、文件、目标或基础版本时须换新键，否则 409 `key_reused`。服务持久保留成功请求结果，并在重放前重新检查权限。注销、登录和匿名领取不使用此机制。转交后原所有者已失去权限，应重新查询工作区确认结果。
 4. 上传新版和恢复都必须填写 `baseVersion`。版本冲突返回 HTTP 409，示例为 `{ "error": { "code": "version_conflict", "message": "..." }, "currentVersion": 4 }`。保留本地变更，拉取新版本，由用户决定另存或在核对后重新提交，切勿静默覆盖。下载后校验 SHA-256 和版本号。
 
 ## 分享和定向发放
 
 | 请求 | 规则 |
 | --- | --- |
-| `POST F/shares` | `{ttlSeconds,version?,password?,maxUses?,allowDownload?,showName?,showComments?}` → `{id,fileId,version,path,expiresAt}`。前端拼接站点根地址与 `path` |
+| `POST F/shares` | `{ttlSeconds,version?,password?,maxUses?,allowDownload?,showName?,showComments?,showPreview?,previewId?}` → `{id,fileId,version,path,expiresAt}`。前端拼接站点根地址与 `path` |
 | `GET F/shares` · `DELETE /v1/shares/{id}` | 列表含 `hasPassword`、`uses`、`maxUses`、各可见性开关、`expiresAt`、`revokedAt` 和 `author`，不回显口令或签名链接。删除操作立即撤销后续访问 |
-| `GET {path}` | 默认直接下载指定版本。设置口令、禁下载或显示批注时进入领取页。不要改写签名路径 |
+| `GET {path}` | 默认直接下载指定版本。设置口令、禁下载、开启栅格预览或显示批注时进入领取页。不要改写签名路径 |
 | `POST {path}/open` | `{password?,download}`。`true` 领取二进制，`false` 获取 `{name?,version,allowDownload,uses,maxUses,comments?}`。分享批注仅含本版纯文本和回复 |
 | `GET F/distributions` · `POST F/distributions` | 列出发放记录，或按 `{username,ttlSeconds,version?}` 发放给另一个已有账户，无需加入工作区 |
 | `GET /v1/inbox` | 本人收件记录，项为 `{id,name,version,sender,username,expiresAt,claimedAt,revokedAt}` |
@@ -70,9 +74,9 @@
 | `GET /v1/distributions/{id}/download` | 仅已领取的指定账户可下载。未领取返回 409，过期或已回收返回 410 |
 | `DELETE /v1/distributions/{id}` | 所有者或编辑者回收 |
 
-两类授权都固定具体版本。`ttlSeconds` 最小 1，默认上限 30 天。口令长度 4–128 字符，应使用高强度随机口令并与链接分开发送。`maxUses` 默认为 0，即不限，最多 1,000,000。`allowDownload` 和 `showName` 默认开启，`showComments` 默认关闭。说明和下载分别计次，成功授权后即扣次，传输中断不会回补。普通 GET 的直接附件下载也会计次，聊天软件的链接预取可能消耗次数。口令页本身不扣次。
+两类授权都固定具体版本。每条匿名链接各自计次、校验口令和撤销，不能凭同一文件的另一条链接取得额外字段。文件名获准展示时使用分享时的名称，存量链接以首次升级时的可见名称为准。`ttlSeconds` 最小 1，默认上限 30 天。口令长度 4–128 字符，应使用高强度随机口令并与链接分开发送。`maxUses` 默认为 0，即不限，最多 1,000,000。普通分享默认开启 `allowDownload` 和 `showName`。若启用 `showPreview`，默认关闭这两项。`showComments` 默认关闭。说明和下载分别计次，成功授权后即扣次，传输中断不会回补。普通 GET 的直接附件下载也会计次，聊天软件的链接预取可能消耗次数。口令页本身不扣次。
 
-禁下载时仅提供许可的文件名、版本和可选批注，不渲染图形。隐藏文件名时附件使用 `drawing.bin`。可见批注随该版本的批注变化动态更新，含历史归档内容和新增回复。隐藏文件名无法清除文件自身或批注里的信息。撤销只能阻止后续访问，无法抹掉已收到的数据或中止正在传输的响应。
+禁下载时仅提供许可的安全字段和可选的预生成栅格画面，未启用受控预览时只提供授权字段。隐藏文件名时附件使用 `drawing.bin`。可见批注随该版本的批注变化动态更新，含历史归档内容和新增回复。隐藏文件名无法清除文件自身或批注里的信息。撤销只能阻止后续访问，无法抹掉已收到的数据或中止正在传输的响应。
 
 ## 团队与追溯
 

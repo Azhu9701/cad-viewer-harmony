@@ -148,3 +148,63 @@ test("另存入口展示限制，调用真实转换，并拒绝错误返回值",
   saved = null; invalid = true; await assert.rejects(button.action(),/未收到有效/);
   assert.equal(saved,null); assert.equal(input.entities.length,11);
 });
+
+test("R13、R14、2000 均通过五万线段、中文和同名保护，错误端点不得发布",()=>{
+  const large=D.create();
+  large.entities=Array.from({length:50000},(_,i)=>({type:"line",layer:"部件"+(i%12),points:[[i,3],[i+2,i/2]]}));
+  writeFileSync(path("large.dxf"),D.encode(large,{version:"2000"}),{flag:"wx"});
+  const widths=D.create();
+  widths.entities=[{type:"polyline",points:[[0,0],[10,0],[10,5]],bulges:[1,0,0],constantWidth:2.5,closed:true},
+    {type:"polyline",points:[[0,0],[4,1],[5,5]],startWidths:[1,2,0],endWidths:[2,3,0]}];
+  writeFileSync(path("widths.dxf"),D.encode(widths,{version:"2000"}),{flag:"wx"});
+  for(const [version,header] of [["R13","AC1012"],["R14","AC1014"],["2000","AC1015"]]) {
+    for(const kind of ["source","large","widths"]) {
+      const from=kind+".dxf", to=kind+version+".dwg", out=kind+version+"-return.dxf";
+      run(path("check"),["write",from,to,version]);
+      const content=readFileSync(path(to)); assert.equal(content.subarray(0,6).toString(),header);
+      run(path("check"),["write",from,to,version],1); assert.deepEqual(readFileSync(path(to)),content);
+      run(path("check"),["read",to,out]);const again=D.parse(readFileSync(path(out)));
+      if(kind==="large"){
+        assert.equal(again.entities.length,50000); assert.equal(again.layers.length,13);
+        for(const i of [0,25000,49999])assert.deepEqual(again.entities[i].points,large.entities[i].points);
+      }else if(kind==="widths"){
+        assert.equal(again.entities.length,2);near(again.entities[0].constantWidth,2.5);near(again.entities[0].bulges[0],1);
+        assert.deepEqual(again.entities[1].startWidths,[1,2,0]);assert.deepEqual(again.entities[1].endWidths,[2,3,0]);
+      }else{
+        assert.equal(again.entities.length,10);assert.equal(again.layers.length,3);
+        doc.entities.forEach((e,i)=>{assert.equal(again.entities[i].text,e.text);assert.equal(again.entities[i].layer,e.layer);});
+      }
+    }
+    run(path("wrong"),["write","source.dxf","wrong-"+version+".dwg",version],1);
+    assert.ok(!existsSync(path("wrong-"+version+".dwg")));
+  }
+});
+
+test("KKF、BIN 只接受有效的 DWG 文件头并通过真实原生解码，不改原始文件", async()=>{
+  const opened=[],handlers=[];let attempts=0;
+  window.KantuStudio={fileHandlers:handlers,register(){},openDocument(doc,name){opened.push({doc,name});}};
+  window.KantuUI={};
+  window.KantuFiles={toast(){},dxf:async file=>{
+    const n=++attempts;assert.match(file.name,/\.dwg$/i);
+    const input=`incoming-${n}.dwg`,out=`incoming-${n}.dxf`;
+    writeFileSync(path(input),file.bytes,{flag:"wx"});
+    const r=spawnSync(path("check"),["read",input,out],{cwd:temp,encoding:"utf8"});
+    assert.equal(r.signal,null); if(r.status!==0)throw new Error("原生解码拒绝");
+    return {name:out,bytes:readFileSync(path(out))};
+  }};
+  // Node caches this browser IIFE as CommonJS even with a query string. Start a fresh module instance.
+  const script=readFileSync(new URL("layout.js",studio)).toString("base64");
+  await import("data:text/javascript;base64,"+script);
+  convert("write","source.dxf","incoming-reference.dwg");
+  const source=readFileSync(path("incoming-reference.dwg"));
+  for(const name of ["来图.bin","来图.KKF"]) {
+    const incoming={name,bytes:Buffer.from(source)};assert.ok(handlers[0].matches(name));
+    await handlers[0].open(incoming);assert.equal(incoming.name,name);assert.deepEqual(incoming.bytes,source);
+  }
+  for(const [name,sig] of [["伪装.kkf","KKF"],["错误.bin","AC10ZZ"],["截断.bin","AC1015bad"]]){
+    const bytes=Buffer.alloc(300);bytes.write(sig);await assert.rejects(handlers[0].open({name,bytes}),/专有包|签名/);
+  }
+  assert.equal(attempts,2);const fake=Buffer.alloc(512);fake.write("AC1015");
+  await assert.rejects(handlers[0].open({name:"坏图.bin",bytes:fake}),/原生解码拒绝|图形内容|DXF/);
+  assert.equal(attempts,3);assert.equal(opened.length,2);assert.equal(opened[0].doc.entities.length,10);
+});

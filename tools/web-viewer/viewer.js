@@ -24,6 +24,7 @@ import {
   Plane,
   Raycaster,
   Scene,
+  SRGBColorSpace,
   Sphere,
   TOUCH,
   Vector2,
@@ -416,6 +417,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
     for (const note of armNotes.splice(0)) note.label.remove();
     while (model.children.length > 0) {
       const child = model.children.pop();
+      if (child.userData?.kantuOwnedMaps) {
+        for (const texture of child.userData.kantuOwnedMaps) texture.dispose();
+      }
       if (child.geometry) child.geometry.dispose();
       const material = child.material;
       if (Array.isArray(material)) material.forEach((item) => item.dispose());
@@ -733,8 +737,31 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
   window.openLines = openLines;
   window.KantuScene = Object.freeze({
     THREE: { ...window.Urdf3D, Float32BufferAttribute, MeshBasicMaterial, LineSegments,
-      LineBasicMaterial, Vector2, Vector3, Plane, Matrix4, Raycaster, Color, Box3, DoubleSide, PerspectiveCamera },
+      LineBasicMaterial, Vector2, Vector3, Plane, Matrix4, Raycaster, Color, Box3, DoubleSide, PerspectiveCamera, SRGBColorSpace },
     getOcct, model, scene, renderer, camera: currentCamera, controls: () => controls,
+    appendObjects: (objects) => {
+      if (partRanges.length) throw Error("此装配保留原生分件，不可追加");
+      const box = new Box3().setFromObject(model);
+      for (const part of objects) box.expandByObject(part);
+      if (!objects.length || box.isEmpty() || ![...box.min.toArray(),...box.max.toArray()].every(Number.isFinite)) throw Error("新模型没有可用边界");
+      window.KantuModelLab?.close(); window.KantuPMI?.clear(); nativeFeatures = []; modelSignature=null;
+      for (const part of objects) model.add(part);
+      frameModel(box, modelDirection, "多模型场景");
+    },
+    loadObjects: (objects, name) => {
+      const box = new Box3();
+      if (!objects.length) throw Error("文件中没有可显示的数据");
+      for (const item of objects) {
+        const geometry = item.geometry;
+        if (!geometry?.getAttribute("position")?.count) throw Error("缺少坐标数据");
+        geometry.computeBoundingBox(); item.updateMatrixWorld(true);
+        box.union(geometry.boundingBox.clone().applyMatrix4(item.matrixWorld));
+      }
+      if (box.isEmpty() || ![...box.min.toArray(), ...box.max.toArray()].every(Number.isFinite)) throw Error("模型边界无效");
+      clearModel(); window.KantuPMI?.clear();
+      for (const object of objects) model.add(object);
+      frameModel(box, modelDirection, name);
+    },
     refresh: () => renderer.render(scene, currentCamera()),
     meshes: () => partRanges.length && fullIndexArray && originalPositions
       ? partRanges.flatMap((part, i) => part.count ? [meshFor(null, i)] : []) : null,

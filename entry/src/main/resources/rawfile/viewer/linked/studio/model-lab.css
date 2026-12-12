@@ -79,10 +79,22 @@
 #kml .kml-xr .kml-actions { gap:4px }
 #kml .kml-xr .kml-xr-notice { min-width:0; flex:3; align-self:center; padding-inline:6px; font-size:12px; overflow-wrap:anywhere }
 #kml .kml-xr>div { max-height:100%; overflow:auto; overscroll-behavior:contain }
+#kml .kml-legend { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:7px; border:1px solid var(--kml-rule); border-radius:12px; padding:10px }
+#kml .kml-legend :is(span,div,button) { grid-column:1/-1 }
+#kml .kml-legend div { height:14px; border-radius:6px }
+#kml .kml-legend label { color:var(--kml-muted); font-size:12px }
+#kml .kml-legend input { width:100% }
+#kml .kml-row input[type=color] { padding:3px 6px; cursor:pointer }
+#kml .kml-item small { font-size:12px }
+#kml .kml-multi-pick>div { display:grid; max-height:145px; overflow:auto }
+#kml .kml-multi-pick label { display:flex; align-items:center; overflow-wrap:anywhere; gap:8px; min-height:40px }
+#kml .kml-multi-pick input { width:20px; height:20px; flex:none; min-height:20px }
+#kml .kml-media { width:100%; max-height:220px; min-height:40px }
+#kml .kml-xyz { display:grid; grid-template-columns:auto 1fr 1fr; gap:6px; align-items:center }
 @media (min-width:720px), (min-width:530px) and (orientation:landscape) {
   #kml .kml-main { flex-direction:row }
   #kml .kml-panel { flex:0 0 clamp(280px,41%,430px); border-top:0; border-left:1px solid var(--kml-rule) }
-  #kml nav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)) }
+  #kml nav { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)) }
   #kml nav button { padding:4px 3px }
 }
 @media (max-height:500px) {

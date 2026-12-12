@@ -36,6 +36,21 @@
             "actions": ["ohos.want.action.home"]
           },
           {
+            "actions": ["ohos.want.action.viewData"],
+            "uris": [
+              { "scheme": "file", "type": "general.cad", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "com.adobe.pdf", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "application/pdf", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "image/vnd.dwg", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "image/vnd.dxf", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "model/step", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "model/stl", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "model/gltf-binary", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "model/gltf+json", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "model/3mf", "linkFeature": "FileOpen" }
+            ]
+          },
+          {
             "entities": ["entity.system.browsable"],
             "actions": ["ohos.want.action.view"],
             "uris": [{ "scheme": "kantu-preview", "host": "siwna", "path": "authorized" }]

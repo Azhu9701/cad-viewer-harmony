@@ -13,8 +13,48 @@
     }).catch(e=>{pending=null;throw e;});
     return pending;
   }
-  const matches=name=>/[.](obj|stl|glb)$/i.test(name);
+  const extraSuffixes=["ply","xyz","off","coff","3mf","amf","vtk","vtp","gltf","dae","3ds","fbx","wrl","vrml","stpz","stepz"];
+  const formats=["stl","obj","glb","step","stp","iges","igs","brep",...extraSuffixes];
+  const matches=name=>["obj","glb","stl",...extraSuffixes].includes(name.split(".").at(-1).toLowerCase());
+  let loadExtra;
+  function extended(){
+    if(!loadExtra)loadExtra=new Promise((resolve,reject)=>{
+      const register=()=>{
+        if(!window.KantuExtendedMesh)return reject(Error("扩展读取器加载失败"));
+        Object.assign(KantuScene.THREE,KantuExtendedMesh.types);resolve(KantuExtendedMesh);
+      };
+      if(window.KantuExtendedMesh)return register();
+      const s=document.createElement("script");s.src="linked/studio/extended-mesh.js";
+      s.onload=register;s.onerror=()=>reject(Error("无法读取本地模型扩展"));document.head.append(s);
+    }).catch(e=>{loadExtra=null;throw e;});return loadExtra;
+  }
+  async function useObject(file,resources={},label=file.name,append=false){
+    const kit=await extended(), parts=await kit.decode(file.name,file.bytes,resources);
+    if(append&&KantuScene.meshes())throw Error("原生装配请先导出为 GLB，再追加其他模型");
+    closeAll();window.WorkspaceUI?.showViewer();
+    if(append&&KantuScene.model.children.length){
+      KantuScene.appendObjects(parts);F.remember(null);
+    }else{KantuScene.loadObjects(parts,label);F.remember(file);}
+    const pointCount=parts.filter(i=>i.isPoints).length;
+    F.toast(`${parts.length} 个对象${pointCount?` · ${pointCount} 个点集`:""} · ${/[.](glb|gltf|vrml|wrl|dae)$/i.test(file.name)?"已转换为毫米":/[.](amf|3mf)$/i.test(file.name)?"按文件单位换算":"未指定单位时按毫米"}`);
+  }
+  async function archive(file){
+    if(!file)return;const kit=await extended();const files=kit.packageFiles(file.bytes);
+    const entries=Object.keys(files).filter(k=>/[.](stp|step|obj|glb|gltf|ply|off|fbx|3ds|dae|stl|3mf|amf|wrl|vrml|vtk|vtp|xyz)$/i.test(k));
+    if(!entries.length)throw Error("压缩包里没有支持的模型");
+    async function choose(key){
+      const model={name:key,bytes:files[key]};
+      if(/[.](step|stp)$/i.test(key))return S.openFile({name:key.split("/").at(-1),bytes:model.bytes});
+      await useObject(model,files,key.split("/").at(-1));
+    }
+    if(entries.length===1)return choose(entries[0]);
+    const {body}=sheet("选择包内模型");
+    for(const key of entries)body.append(row(key,`${files[key].length} 字节`,()=>choose(key)));
+  }
   async function open(file){
+    if(!file)return;
+    if (/[.](stpz|stepz)$/i.test(file.name))return archive(file);
+    if(!/[.](stl|obj)$/i.test(file.name)&&KantuScene.loadObjects)return useObject(file);
     const kit=await engine();const meshes=await kit.ingest(file.name,file.bytes);
     closeAll();window.KantuPMI?.clear();window.WorkspaceUI?.showViewer(); KantuScene.load(meshes,file.name);
     F.remember(file); F.toast(`${meshes.length} 个网格 · STL 和 OBJ 按毫米，GLB 由米换算`);
@@ -79,7 +119,7 @@
       const url=new URL(address.value);
       if(url.protocol!=="https:"||url.username||url.password)throw Error("需要 HTTPS 直链，地址中请勿含账号或口令");
       const name=decodeURIComponent(url.pathname.split("/").at(-1));
-      if(!/[.](dwg|dxf|stp|step|iges|igs|brep|glb|obj|stl|kantureview)$/i.test(name))throw Error("地址需要以图纸或模型扩展名结尾");
+      if(!matches(name)&&!/[.](dwg|dxf|stp|step|iges|igs|brep|kantureview)$/i.test(name))throw Error("地址需要以图纸或模型扩展名结尾");
       const response=await fetch(url.href,{credentials:"omit",referrerPolicy:"no-referrer",redirect:"error"});
       if(!response.ok)throw Error(`读取失败 (${response.status})`);
       const limit=128*1024*1024;const reader=response.body?.getReader();
@@ -92,7 +132,12 @@
   }
   function exchange(){
     const {body}=sheet("模型与文件交换");
-    body.append(row("打开三维文件","STEP、IGES、BREP、STL、OBJ 和 GLB",async()=>S.openFile(await F.pick(["stl","obj","glb","step","stp","iges","igs","brep"]))),
+    body.append(row("打开三维文件","STEP、IGES、BREP、STL、OBJ、PLY、3MF、glTF 等",async()=>S.openFile(await F.pick(formats))),
+      row("打开本地模型包","ZIP 内选择模型与关联贴图，也支持压缩 STEP",async()=>archive(await F.pick(["zip","stpz","stepz"]))),
+      row("追加模型","将网格或点云叠放到当前场景，坐标按毫米对齐",async()=>{
+        const f=await F.pick(formats.filter(matchesFormat=>matches("a."+matchesFormat)&&!matchesFormat.endsWith("z")));
+        if(f)await useObject(f,{},f.name,true);
+      }),
       row("读取图纸链接","打开直链中的图纸或模型",network),
       row("导出离线三维网页","包括可见零件的原位网格和名称，不含原始 CAD 文件",async()=>F.save("三维预览.html",await portable())),
       row("头显与旋转预览","已打开模型 · WebXR 设备可进入 VR",headset),
@@ -101,5 +146,5 @@
   }
   S.register("exchange","模型与文件交换","STL、OBJ、GLB、离线网页、VR 和附件分享",exchange,"home");
   S.fileHandlers.push({matches,open});
-  window.KantuExchange=Object.freeze({portable,send,open,engine,currentModel});
+  window.KantuExchange=Object.freeze({portable,send,open,engine,currentModel,extended,archive});
 })();

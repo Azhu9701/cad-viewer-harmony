@@ -25,6 +25,36 @@ NEXT = dxf([("LINE",10,3.5,20,-34,11,3.5,21,6), ("CIRCLE",10,11,20,1,40,1.5),
             ("LINE",10,3.5,20,-34,11,33.5,21,-34), ("CIRCLE",10,24,20,-15,40,2)])
 
 
+def patterns():
+    """Three-entity symbols, a non-match, coincident duplicates, an array and an unresolved link."""
+    groups = [0,"SECTION",2,"HEADER",9,"$ACADVER",1,"AC1027",9,"$INSUNITS",70,4,0,"ENDSEC",
+              0,"SECTION",2,"BLOCKS",0,"BLOCK",2,"安装孔组",70,0,10,0,20,0,
+              0,"LINE",8,"0",10,0,20,0,11,10,21,0,0,"CIRCLE",8,"0",10,2,20,4,40,1,0,"ENDBLK",
+              0,"BLOCK",2,"外部参照",70,4,1,"other.dwg",0,"ENDBLK",0,"ENDSEC",0,"SECTION",2,"ENTITIES"]
+    def symbol(x,y,layer="主体",turn=0,mirror=1,scale=1,label="A7"):
+        def pair(u,v):
+            u,v=u*scale,v*scale*mirror
+            return (x-v,y+u) if turn else (x+u,y+v)
+        bx,by=pair(20,0)
+        cx,cy=pair(4,8)
+        tx,ty=pair(12,10)
+        groups.extend([0,"LINE",8,layer,10,x,20,y,11,bx,21,by,0,"CIRCLE",8,layer,10,cx,20,cy,40,2*scale,
+                       0,"TEXT",8,layer,10,tx,20,ty,40,2*scale,1,label,50,turn])
+    symbol(0,0)
+    symbol(0,50,layer="辅助")
+    symbol(70,0,turn=90)
+    symbol(100,0,mirror=-1)
+    symbol(30,80,scale=2)
+    symbol(130,90,label="A8")
+    symbol(0,0)
+    groups.extend([0,"INSERT",8,"安装",2,"安装孔组",10,0,20,130,70,3,44,30,
+                   0,"INSERT",8,"安装",2,"安装孔组",10,0,20,130,
+                   0,"INSERT",2,"外部参照",10,0,20,0,0,"ENDSEC",0,"EOF"])
+    return ("\n".join(map(str,groups))+"\n").encode()
+
+PATTERNS = patterns()
+
+
 def run(browser, out, width, height, theme):
     page = browser.new_page(viewport={"width":width,"height":height}, color_scheme=theme, has_touch=True)
     page.set_default_timeout(5500)
@@ -92,6 +122,12 @@ def run(browser, out, width, height, theme):
         key("area").tap()
         expect(key("diff")).to_have_text("差异 4")
         key("settings").tap()
+        key("mirror").check()
+        key("apply").tap()
+        expect(el(".kc-note")).to_contain_text("镜像")
+        key("undo").tap()
+        expect(key("diff")).to_have_text("差异 4")
+        key("settings").tap()
         key("scale").fill("0")
         key("apply").tap()
         expect(el(".kc-error")).to_have_text("比例必须大于 0")
@@ -141,12 +177,40 @@ def run(browser, out, width, height, theme):
         zoomed = view.evaluate_all("items=>items.map(c=>c.toDataURL())")
         assert all(a!=b for a,b in zip(after,zoomed)), "Both drawings must zoom together"
         session.detach()
+        # Independent browsing must leave the peer frozen and swap the physical canvas positions.
+        key("independent").tap()
+        settle()
+        before = view.evaluate_all("items=>items.map(c=>c.toDataURL())")
+        page.mouse.move(x,y)
+        page.mouse.wheel(0,220)
+        settle()
+        await_zoom = view.evaluate_all("items=>items.map(c=>c.toDataURL())")
+        assert before[0] != await_zoom[0] and before[1] == await_zoom[1]
+        key("swap").tap()
+        box_a, box_b = view.first.bounding_box(),view.nth(1).bounding_box()
+        axis = "y" if width<760 else "x"
+        assert box_a[axis] > box_b[axis], (box_a,box_b)
+        shot("independent")
+        key("swap").tap()
+        key("independent").tap()
         key("fit").tap()
         key("changed").tap()
         expect(el("[data-kc=item]")).to_have_count(2)
         key("item").tap()
+        key("next").tap()
+        expect(el(".kc-detail")).to_contain_text("孔 B")
+        key("prev").tap()
+        expect(el(".kc-detail")).to_contain_text("半径 4")
+        key("review").tap()
+        expect(key("pending")).to_have_text("待复核 3")
+        key("undo").tap()
+        expect(key("pending")).to_have_text("待复核 4")
+        key("redo").tap()
+        expect(key("pending")).to_have_text("待复核 3")
+        key("item").tap()
         shot("selected")
         report = export("diff")
+        assert ["已复核","1"] in report and sum(1 for r in report if r and r[-1]=="已复核")==1
         assert ["改动","2"] in report and ["新增","1"] in report and ["不变","3"] in report
         assert any("孔 B" in str(row) for row in report)
         key("focus").tap()
@@ -177,6 +241,141 @@ def run(browser, out, width, height, theme):
         page.evaluate("KantuCompare.back()")
         expect(el(".kc-compare")).to_have_count(0)
         assert original == page.evaluate("JSON.stringify(KantuDrawing.getDocument().entities)")
+        page.reload()
+        el("#kt-launch [data-kt=drawing]").tap()
+        choose(choices("打开图纸副本"),"组合与块.dxf",PATTERNS)
+        el(".kd-board canvas").wait_for()
+        original = page.evaluate("KantuDxf.write(KantuDrawing.getDocument())")
+        def editor_pick(center, coords):
+            page.evaluate("c=>KantuDrawing.setView({center:c,scale:10})",center)
+            settle()
+            canvas = el(".kd-board canvas").bounding_box()
+            for x,y in coords:
+                page.touchscreen.tap(canvas["x"]+canvas["width"]/2+10*(x-center[0]),
+                                     canvas["y"]+canvas["height"]/2-10*(y-center[1]))
+        editor_pick([10,5],[(8,0),(6,8),(12,10)])
+        initial_ids = set(page.evaluate("KantuDrawing.getSelection().map(e=>e.id)"))
+        assert len(initial_ids)==3
+        el("[data-kd=more]").tap()
+        choices("图形计数").tap()
+        expect(el(".kc-summary")).to_have_text("共 2 组")
+        expect(el(".kc-files")).to_contain_text("未展开 1")
+        key("settings").tap()
+        key("tol").fill("-1")
+        key("apply").tap()
+        expect(el(".kc-error")).to_contain_text("非负数")
+        key("tol").fill("0.01")
+        for control in ("rotate","mirror","resize"):
+            key(control).check()
+        key("apply").tap()
+        expect(el(".kc-summary")).to_have_text("共 5 组")
+        shot("combinations")
+        report = export("combinations")
+        matches=[r for r in report if len(r)>10 and r[0]=="匹配"]
+        assert len(matches)==5 and all(len(r[1].split(" / "))==3 for r in matches)
+        assert set(matches[0][1].split(" / ")) == initial_ids
+        assert len(set(v for r in matches for v in r[1].split(" / ")))==15
+        assert sum(r[-2]=="是" for r in matches)==1 and sum(float(r[-3])==2 for r in matches)==1
+        assert any("未展开 1" in str(row) for row in report) and not any("other.dwg" in str(row) for row in report)
+        key("settings").tap()
+        key("layer").select_option("辅助")
+        key("apply").tap()
+        expect(el(".kc-summary")).to_have_text("共 1 组")
+        key("undo").tap()
+        expect(el(".kc-summary")).to_have_text("共 5 组")
+        key("settings").tap()
+        key("selection").check()
+        key("apply").tap()
+        expect(el(".kc-summary")).to_have_text("共 1 组")
+        key("undo").tap()
+        key("area").tap()
+        box = view.first.bounding_box()
+        page.mouse.move(box["x"]+14,box["y"]+14)
+        page.mouse.down()
+        page.mouse.move(box["x"]+box["width"]*.5,box["y"]+box["height"]-3,steps=8)
+        page.mouse.up()
+        expect(el(".kc-files")).to_contain_text("已框选")
+        expect(el(".kc-summary")).to_have_text("共 4 组")
+        assert ["匹配","4"] in export("combination-region")
+        key("area").tap()
+        key("item").tap()
+        key("focus").tap()
+        expect(el(".kc-compare")).to_have_count(0)
+        assert set(page.evaluate("KantuDrawing.getSelection().map(e=>e.id)"))==initial_ids
+        el("[data-kd=more]").tap()
+        choices("图形计数").tap()
+        key("settings").tap()
+        key("block").select_option("安装孔组")
+        key("apply").tap()
+        expect(el(".kc-summary")).to_have_text("共 3 个块实例")
+        key("item").tap()
+        shot("blocks")
+        blocks=export("blocks")
+        instances=[r for r in blocks if len(r)>10 and r[0]=="匹配"]
+        assert len(instances)==3 and len(set(r[10] for r in instances))==3
+        assert all(r[9]=="安装孔组" and r[11]=="2" for r in instances)
+        key("focus").tap()
+        expect(el(".kc-compare")).to_have_count(0)
+        assert len(page.evaluate("KantuDrawing.getSelection()"))==2
+        # Clicking one member of a block selects the complete visible instance as a sample.
+        editor_pick([35,132],[(30,124),(35,130)])
+        assert len(page.evaluate("KantuDrawing.getSelection()"))==1
+        el("[data-kd=more]").tap()
+        choices("图形计数").tap()
+        expect(el(".kc-summary")).to_have_text("共 3 个块实例")
+        key("sample").tap()
+        key("fit").tap()
+        settle()
+        canvas=view.first.bounding_box()
+        scale=.76*min(canvas["width"]/150,canvas["height"]/145)
+        for x,y in [(10,0),(6,8),(12,10),(12,10),(12,10)]:
+            page.touchscreen.tap(canvas["x"]+canvas["width"]/2+(x-75)*scale,
+                                 canvas["y"]+canvas["height"]/2-(y-62.5)*scale)
+        expect(key("sample")).to_have_text("完成取样 3")
+        shot("pick-sample")
+        key("sample").tap()
+        expect(el(".kc-summary")).to_have_text("共 2 组")
+        key("undo").tap()
+        expect(el(".kc-summary")).to_have_text("共 3 个块实例")
+        # Each filtered group supplies one number. The editor must undo all numbers in one step.
+        key("number").tap()
+        numbering=page.get_by_role("dialog",name="自动编号")
+        expect(numbering).to_contain_text("共 3 组")
+        numbering.get_by_label("编号前缀").fill("KC-")
+        numbering.get_by_role("button",name="生成编号").tap()
+        expect(el(".kc-compare")).to_have_count(0)
+        labels=page.evaluate("KantuDrawing.getDocument().entities.filter(v=>v.text?.startsWith('KC-')).map(v=>v.text)")
+        assert labels==["KC-01","KC-02","KC-03"],labels
+        el("[data-kd=undo]").tap()
+        assert page.evaluate("KantuDxf.write(KantuDrawing.getDocument())")==original
+        el("[data-kd=redo]").tap()
+        assert page.evaluate("KantuDrawing.getDocument().entities.filter(v=>v.text?.startsWith('KC-')).length")==3
+        el("[data-kd=undo]").tap()
+        assert original==page.evaluate("KantuDxf.write(KantuDrawing.getDocument())")
+        print(prefix,"PASS: 5 groups, 3 block instances, layer and region, independent views and review CSV",flush=True)
+        if width==920:
+            # Drive the actual picker and editor, then page beyond the first 60 results.
+            stress = dxf(("CIRCLE",10,x*40+offset,20,y*40,40,r)
+                         for y in range(50) for x in range(100) for offset,r in [(0,2),(10,1)])
+            page.reload()
+            el("#kt-launch [data-kt=drawing]").tap()
+            choose(choices("打开图纸副本"),"万孔 DXF.dxf",stress)
+            el(".kd-board canvas").wait_for()
+            assert page.evaluate("KantuDrawing.getDocument().entities.length")==10000
+            editor_pick([5,0],[(2,0),(11,0)])
+            assert len(page.evaluate("KantuDrawing.getSelection()"))==2
+            el("[data-kd=more]").tap()
+            choices("图形计数").tap()
+            expect(el(".kc-summary")).to_have_text("共 5000 组")
+            expect(el("[data-kc=item]")).to_have_count(60)
+            key("page").tap()
+            expect(el("[data-kc=item]")).to_have_count(120)
+            el("[data-kc=item]").nth(60).tap()
+            shot("10000-holes")
+            key("focus").tap()
+            expect(el(".kc-compare")).to_have_count(0)
+            assert sorted(page.evaluate("KantuDrawing.getSelection().map(e=>e.points[0][0])"))==[2400,2410]
+            print(prefix,"PASS: 10000 real DXF circles, 5000 groups, page 2 focused pair 61",flush=True)
         assert not errors, errors
         print(prefix, "PASS 3 unchanged, 1 added, 1 removed, 2 changed. Count 2 -> 3 -> 2 -> 3",flush=True)
     except Exception:
@@ -194,6 +393,7 @@ if __name__ == "__main__":
     output.mkdir(parents=True,exist_ok=True)
     (output / "base.dxf").write_bytes(BASE)
     (output / "next.dxf").write_bytes(NEXT)
+    (output / "patterns.dxf").write_bytes(PATTERNS)
     with sync_playwright() as pw:
         browser=pw.chromium.launch(args=["--enable-unsafe-swiftshader"])
         try:

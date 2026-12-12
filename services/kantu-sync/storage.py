@@ -20,6 +20,7 @@ class Config:
     session_hours: int = 168
     max_share_hours: int = 720
     allow_origins: tuple[str, ...] = ()
+    upload_hours: int = 24
 
     @classmethod
     def load(cls, path: Path | None):
@@ -36,7 +37,7 @@ class Config:
                 not isinstance(x, str) or not re.fullmatch(pattern, x) for x in origins):
             raise ValueError("Expected exact origins, such as https://example.org or null")
         limits = {"port": 65535, "max_file_mib": 512, "session_hours": 8760,
-                  "max_share_hours": 8760}
+                  "max_share_hours": 8760, "upload_hours": 168}
         for key, value in options.items():
             if key not in limits or type(value) is not int or not 1 <= value <= limits[key]:
                 raise ValueError(f"Invalid configuration field or value: {key}")

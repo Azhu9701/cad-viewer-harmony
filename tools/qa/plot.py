@@ -11,6 +11,7 @@ import urllib.request
 
 import pymupdf as fitz
 from playwright.sync_api import sync_playwright
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 STUDIO = ROOT / "entry/src/main/resources/rawfile/viewer/linked/studio"
@@ -80,6 +81,9 @@ def install(page, parser):
 def test_core(page, use_extra_reader):
     result = page.evaluate("""async src=>{
       const bytes=window.sampleBytes=Uint8Array.from(atob(src),c=>c.charCodeAt(0));
+      const handle=await KantuPlot.openPdf(bytes);
+      try {if(handle.numPages!==7 || !(await handle.getPage(1)).view) throw Error("No full PDF document");}
+      finally {await handle.destroy();}
       const pages=await KantuPlot.importPdf(bytes);window.imports=pages;
       const d=window.testDoc=pages[0].doc;
       const text=window.inputDXF=KantuDxf.write(d);
@@ -124,6 +128,25 @@ def test_core(page, use_extra_reader):
         assert sheet.get_pixmap().width > 0
     print("PASS  PyMuPDF reads two A4 sheets with Chinese text, colored vectors and correct scale")
     print("PASS  CAD roundtrip, 7 pages including 90/180/270 degree rotations, page ranges and combining")
+
+
+def test_bitmap(page):
+    for fmt,expected in (("png","PNG"),("jpeg","JPEG")):
+        payload=page.evaluate("""async fmt=>{
+          const doc={unit:"mm",layers:[],entities:[
+            {type:"line",points:[[10,10],[90,40]],color:"#ff0000"},
+            {type:"line",points:[[110,10],[190,40]],color:"#0000ff"}]};
+          const blob=await KantuPlot.exportImage({doc,window:[0,0,100,50]},
+            {format:fmt,trim:true,pixels:1024});
+          return Array.from(new Uint8Array(await blob.arrayBuffer()));
+        }""",fmt)
+        with Image.open(io.BytesIO(bytes(payload))) as image:
+            assert image.format==expected and image.size==(1024,512)
+            colors=image.convert("RGB").getcolors(maxcolors=image.width*image.height)
+            pixels=[value for count,value in colors]
+            assert any(r>140 and r-g>40 and r-b>40 for r,g,b in pixels)
+            assert not any(b-r>60 and b-g>60 for r,g,b in pixels)
+    print("PASS  PNG and JPEG exact crop dimensions, inside red stroke retained, outside blue stroke removed")
 
 
 def test_ui(page):
@@ -194,6 +217,7 @@ def main():
             page.on("request", lambda r: errors.append("Network request") if r.url.startswith(("http:", "https:")) else None)
             install(page,independent)
             test_core(page,args.independent_dxf)
+            test_bitmap(page)
             test_ui(page)
             assert not errors,errors
             print("PASS  no network requests from viewer, no unhandled JS errors")

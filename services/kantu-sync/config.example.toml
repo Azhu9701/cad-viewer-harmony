@@ -3,6 +3,8 @@ database = "data/kantu.sqlite3"
 port = 8765
 max_file_mib = 100
 session_hours = 168
+# 分块会话从创建起到期，1–168 小时。
+upload_hours = 24
 max_share_hours = 720
 
 # 同源网页无需开启 CORS。仅在确需跨域时配置完整来源，不带路径和末尾斜线。

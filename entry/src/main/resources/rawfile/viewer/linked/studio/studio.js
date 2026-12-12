@@ -82,10 +82,9 @@
   function openDocument(doc, name) {
     closeAll();
     window.KantuDrawing.open(doc, name);
-    api.documentName = name; sync();
+    api.documentName = name; F.remember(null); sync();
   }
   function blank() {
-    F.remember(null);
     openDocument(window.KantuDxf.create(), "未命名.dxf");
   }
   function drawing() {
@@ -132,7 +131,21 @@
     ];
     showGroup("工具", [...entries, ...Object.values(tools).filter(t => t.group === "home")]);
   }
-  const api = window.KantuStudio = { pages: {}, fileHandlers: [], documentName: "",
+  let pendingOffer;
+  function offer(ticket,name) {
+    if(!Number.isSafeInteger(ticket)||typeof name!=="string")return;
+    pendingOffer?.close();const request=sheet("打开收到的图纸");pendingOffer=request;
+    let used=false;
+    function answer(open){
+      if(used)return;used=true;
+      if(pendingOffer===request)pendingOffer=null;request.close();
+      window.Harmony?.incomingAnswer?.(ticket,open);
+    }
+    request.body.append(el("strong",name),el("p","只读打开原件。当前正在编辑的图纸可从多图切换返回。"),
+      bar(button("取消",()=>answer(false)),button("打开副本",()=>answer(true),true)));
+    request.dialog.addEventListener("close",()=>answer(false),{once:true});
+  }
+  const api = window.KantuStudio = { pages: {}, fileHandlers: [], documentName: "", offer,
     openFile, openDocument, drawing, model, menu, more2d, register, back };
   for (const item of document.querySelectorAll("[data-kt]")) {
     item.addEventListener("click", () => {

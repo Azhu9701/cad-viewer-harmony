@@ -119,3 +119,10 @@
   .kd-editor .kd-shade { align-items: center; }
   .kd-editor .kd-sheet { border-radius: 18px; }
 }
+.kd-editor[data-paper="black"] .kd-board { background: #000; }
+.kd-editor[data-paper="white"] .kd-board { background: #fff; }
+.kt-sheet .kd-fingerprint { display:block; overflow-wrap:anywhere; font-size:12px; margin-block:8px; padding:8px; background:var(--bg,#f4f6fb); border-radius:8px; }
+.kt-sheet .kd-reviews { overflow:auto; max-height:45dvh; overscroll-behavior:contain; }
+.kt-sheet .kd-reviews .kt-row { width:100%; min-height:48px; }
+.kd-editor .kd-log { display:flex; align-items:center; gap:6px; }
+.kd-editor .kd-log .kd-record { flex:1; min-width:0; }

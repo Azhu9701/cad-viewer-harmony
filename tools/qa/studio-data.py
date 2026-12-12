@@ -86,9 +86,20 @@ def run(browser,out,w,h,theme):
         page.locator("#kt-feedback").filter(has_text="单位不一致").wait_for();close_dialogs()
         assert page.evaluate("KantuDrawing.measurementOptions().ratio")==1.25
         page.evaluate("KantuDrawing.measurementOptions({ratio:1,precision:2})")
-        actions();item("视点书签");tap("保存当前视点");close_dialogs()
+        result=page.evaluate("""()=>[KantuData.reportMeasure({value:254,unit:'mm'},'in'),
+            KantuData.reportMeasure({value:3000000,unit:'mm²'},'m'),KantuData.reportMeasure({value:60,unit:'°'},'ft'),
+            KantuData.reportMeasure({value:4,unit:'单位'},'in')]""")
+        assert abs(result[0]["value"]-10)<1e-8 and result[0]["unit"]=="in"
+        assert [r["value"] for r in result[1:]]==[3,60,4] and result[1]["unit"]=="m²" and result[3]["unit"]=="单位"
+        actions();item("视点书签");tap("保存当前视点");tap("改名")
+        page.get_by_label("新的视点名称").fill("装配定位");tap("保存名称");close_dialogs()
+        formatted=page.evaluate("""()=>{ const f=KantuData.formatReport;return [
+          f({value:359.99999999,unit:"°",precision:2},"decimal","dms"),
+          f({value:304.8,unit:"mm"},"architect"),f({value:1.375,unit:"in"},"fraction"),
+          f({value:0.001,unit:"m"},"scientific"),f({value:12,unit:"m²"},"architect")]; }""")
+        assert formatted==["360°0′0.00″","1′ 0″","1 3/8 in","1.00e-3 m","12.00 m²"],formatted
         before=page.evaluate("KantuDrawing.getView()")
-        page.evaluate("KantuDrawing.setView({center:[90,91]})"); actions();item("视点书签");item("视点 1")
+        page.evaluate("KantuDrawing.setView({center:[90,91]})"); actions();item("视点书签");item("装配定位")
         assert page.evaluate("KantuDrawing.getView().center")==before["center"]
         assert page.evaluate("KantuDrawing.focus(KantuDrawing.getDocument().entities.find(e=>e.type==='circle').id)")
         actions()

@@ -121,12 +121,140 @@
     return transfer("print", safeName(name), data);
   } : undefined;
   const share = native() ? (name, bytes) => transfer("share", safeName(name), bytes) : undefined;
+  async function recognize(canvas) {
+    if (!canvas?.width || !canvas?.height) throw new Error("图像为空");
+    const scale = Math.min(1, 3072 / Math.max(canvas.width,canvas.height), Math.sqrt(6000000/(canvas.width*canvas.height)));
+    let image = canvas;
+    if (scale < 1) {
+      image=document.createElement("canvas"); image.width=Math.floor(canvas.width*scale); image.height=Math.floor(canvas.height*scale);
+      image.getContext("2d").drawImage(canvas,0,0,image.width,image.height);
+    }
+    const png=await new Promise((resolve,reject)=>image.toBlob(blob=>blob?resolve(blob):reject(new Error("无法准备识别图片")),"image/png"));
+    if(png.size>16*1024*1024)throw new Error("请裁出需要识别的文字区域");
+    const result=await transfer("ocr","",png);
+    if(!result)throw new Error("未取得识别结果");
+    const lines=JSON.parse(new TextDecoder().decode(result.bytes));
+    if(!Array.isArray(lines))throw new Error("识别结果无效");
+    return lines.filter(({text,box})=>typeof text==="string"&&text.trim()&&box&&box.width>0&&box.height>0&&box.x>=0&&box.y>=0&&box.x+box.width<=1.000001&&box.y+box.height<=1.000001);
+  }
+  if (native()) window.KantuRasterOCR = Object.freeze({ recognize });
   const capture = native() ? () => transfer("camera", "") : undefined;
   function requestAudio() { if(native()) invoke(++sequence,"audio",""); }
-  const dwg = async bytes => {
+  // Allow hashing and resumable transfers without retaining the original in JS.
+  const pickMany=native()?async (extensions=[],limits={})=>{
+    if(busy)throw Error("请等待文件传输结束");busy=true;const id=++sequence;
+    const send=(action,value="")=>new Promise((resolve,reject)=>{pending={id,resolve,reject};window.Harmony.studioRequest(id,action,value);});
+    const docs=[];let total=0;
+    try {
+      const ticket=await send("batch",extensions.map(v=>String(v).toLowerCase().replace(/^[.]/,"")).join(","));
+      if(!ticket)return null;
+      if(!Number.isSafeInteger(ticket.size)||ticket.size<1||ticket.size>Math.min(128,limits.maxFiles??128))throw Error("超过单次文件数量限制");
+      for(let j=0;j<ticket.size;j++){
+        const file=await send("batch-item");
+        if(!file||!Number.isSafeInteger(file.size)||file.size<0||(total+=file.size)>Math.min(maxSize,limits.maxBytes??maxSize))throw Error("超过单次导入总量");
+        const data=new Uint8Array(file.size);
+        for(let p=0,count=0;p<file.size;count++){
+          const chunk=atob(invoke(id,"read",""));if(!chunk.length||p+chunk.length>file.size)throw Error("文件读取不完整");
+          for(let k=0;k<chunk.length;k++)data[p++]=chunk.charCodeAt(k);
+          if(count%8===7)await yieldUI();
+        }
+        docs.push({name:file.name,bytes:data});
+      }return docs;
+    }finally{pending=null;busy=false;window.Harmony.studioChunk(id,"close","");}
+  }:undefined;
+  function rangeCheck(offset, length, total) {
+    if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0 ||
+        length > 4 * 1024 * 1024 || offset > total || length > total - offset) throw new RangeError("分块范围超出文件或单块超过 4 MiB");
+  }
+  async function pickStream(ext = []) {
+    const suffixes = ext.map(e => String(e).replace(/^[.]/, "").toLowerCase());
+    if (!native()) {
+      let file = await new Promise((resolve, reject) => {
+        const input = document.createElement("input"); input.type = "file";
+        input.accept = suffixes.map(s => "." + s).join(",");
+        input.oncancel = () => resolve(null); input.onerror = () => reject(new Error("选择失败"));
+        input.onchange = () => resolve(input.files[0] || null); input.click();
+      });
+      if (!file) return null;
+      return { name:file.name, size:file.size, async read(offset, length) {
+        if (!file) throw new Error("读取通道已关闭");
+        rangeCheck(offset, length, file.size); return asBytes(file.slice(offset, offset + length));
+      }, async close() { file=null; } };
+    }
+    if (busy) throw new Error("当前仍有文件在传输");
+    busy = true; const id=++sequence; let opened=true;
+    function release() {
+      if (!opened) return; opened=false; busy=false;
+      if (pending?.id===id) pending=null;
+      try { window.Harmony.studioChunk(id,"close",""); } catch {}
+    }
+    try {
+      const file = await new Promise((resolve,reject)=>{
+        pending={id,resolve,reject};window.Harmony.studioRequest(id,"stream",suffixes.join(","));
+      });
+      if (!file) { release(); return null; }
+      if (!Number.isSafeInteger(file.size)||file.size<0) throw new Error("无法获取文件大小");
+      return {name:file.name,size:file.size,close:async()=>release(),async read(offset,length){
+        if(!opened)throw new Error("读取通道已关闭");
+        rangeCheck(offset,length,file.size);const bytes=new Uint8Array(length);
+        for(let pos=0, count=0;pos<length;count++){
+          if(!opened)throw new Error("读取已取消");
+          const piece=atob(invoke(id,"range",`${offset+pos},${Math.min(96*1024,length-pos)}`));
+          if(!piece.length||piece.length>length-pos)throw new Error("文件已变化，请重新选择");
+          for(let i=0;i<piece.length;i++)bytes[pos++]=piece.charCodeAt(i);
+          if(count%8===7)await yieldUI();
+        }return bytes;
+      }};
+    } catch(error) { release(); throw error; }
+  }
+  const saveStream = native() ? async (name,size) => {
+    if (busy) throw new Error("请等待上一个文件完成读写");
+    if (!Number.isSafeInteger(size) || size < 0 || size > 512*1024*1024) throw new Error("原生分块另存上限为 512 MiB");
+    const id = ++sequence; busy = true; let pos = 0, state = "open";
+    function abort(){
+      if (state === "closed") return; state="closed";
+      if (pending?.id===id) pending=null;
+      try { window.Harmony.studioChunk(id,"close",""); } finally { busy=false; }
+    }
+    try { invoke(id,"stream-begin",String(size)); } catch(e){abort();throw e;}
+    return {
+      async write(offset,bytes) {
+        if(state!=="open" || offset!==pos)throw new Error("请按顺序写入文件块");
+        if(!(bytes instanceof Uint8Array))throw new TypeError("请传入字节数组");
+        rangeCheck(offset, bytes.length, size);state="writing";
+        try {
+          for(let cursor=0;cursor<bytes.length;cursor+=49152){
+            if(state!=="writing")throw new Error("保存已取消");
+            const piece=bytes.subarray(cursor,cursor+49152);
+            invoke(id,"write",btoa(String.fromCharCode(...piece)));pos+=piece.length;
+            if(cursor%786432===0)await yieldUI();
+          }
+          if(state!=="writing")throw new Error("保存已取消");
+          state="open";
+        } catch(e){abort();throw e;}
+      },
+      async close(){
+        if(state!=="open")throw new Error("写入通道不可用");
+        try {
+          if(pos!==size)throw new Error("文件还未写完，已取消保存");
+          state="saving";
+          const out=await new Promise((resolve,reject)=>{
+            pending={id,resolve,reject};window.Harmony.studioRequest(id,"save",safeName(name));
+          });
+          if(!out)throw new DOMException("已取消保存","AbortError");return true;
+        } finally {abort();}
+      },
+      async abort(){if(state!=="saving")abort();}
+    };
+  } : undefined;
+  const dwg = async (bytes, version="2000") => {
     if (!native()) throw new Error("DWG 写出需要鸿蒙原生转换器");
-    return (await transfer("dwg", "", bytes)).bytes;
+    const key=String(version).toUpperCase().replace(/^R/,"");
+    if (!["2000","13","14"].includes(key)) throw new Error("未验证的 DWG 目标版本");
+    const result=await transfer(key==="2000"?"dwg":"dwg-r"+key,"",bytes);
+    if(!result)throw new Error("DWG 转换已取消");
+    return result.bytes;
   };
-  window.KantuFiles = Object.freeze({ pick, save, dxf, dwg, print, share, capture, requestAudio, receive, asBytes, safeName, selected, readCurrent,
+  window.KantuFiles = Object.freeze({ pick, pickMany, pickStream, save, saveStream, dxf, dwg, print, share, capture, requestAudio, receive, asBytes, safeName, selected, readCurrent,
     current: () => last, remember: file => { last = file; }, toast });
 })();

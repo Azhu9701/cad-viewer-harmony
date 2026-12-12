@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.kt-sheet.ko-sheet { width:min(94vw,960px); }
+.ko-sheet .kt-body,.ko-sheet code,.ko-sheet strong { overflow-wrap:anywhere; }
+.ko-sheet .ko-note { font-size:.88em;color:var(--muted);margin:7px 0;line-height:1.5; }
+.ko-sheet .ko-body { max-height:51dvh;overflow:auto;min-height:120px;background:var(--bg);padding:14px;border-radius:14px;border:1px solid var(--line); }
+.ko-sheet .ko-body h3 { color:var(--accent);font-size:1em;margin:0 0 10px; }
+.ko-sheet .ko-body p { white-space:pre-wrap;overflow-wrap:anywhere;font-size:.98em;line-height:1.68;margin-block:.4em; }
+.ko-sheet .ko-body img { display:block;max-width:100%;height:auto;max-height:40dvh;object-fit:contain;margin-block:8px; }
+.ko-sheet .ko-table { overflow:auto;max-width:100%;max-height:40dvh; }
+.ko-sheet table { border-collapse:collapse;min-width:100%; }
+.ko-sheet td { border:1px solid var(--line);padding:7px 10px;white-space:pre-wrap;min-width:68px;max-width:400px;background:var(--panel); }
+.ko-sheet .kt-bar { display:flex;gap:6px;flex-wrap:wrap; }
+.ko-sheet .kt-bar button { flex:auto;padding-inline:9px; }
+.ko-sheet .kt-bar select { flex:1 1 30%;min-width:70px; }
+.ko-sheet .ko-results { max-height:22dvh;overflow:auto; }
+@media(max-width:390px){.ko-sheet .kt-body{padding-inline:10px}.ko-sheet .kt-bar button{padding-inline:6px;font-size:14px}}

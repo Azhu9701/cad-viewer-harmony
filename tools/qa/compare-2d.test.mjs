@@ -78,3 +78,96 @@ test("布局、隐藏层、略过栅格和 CSV 公式转义",()=>{
   const content=C.report({base:a,name:"=1+2",tol:.1,rotate:false,resize:false},[{a:a.items[3],status:"found"}]);
   assert.ok(content.startsWith("\ufeff"));assert.ok(content.includes("'=1+2"));assert.ok(content.includes("孔 A"));
 });
+
+function symbol(x,y,{angle=0,scale=1,flip=false,label="A7",layer="机械",shift=0}={}) {
+  const a=angle*Math.PI/180, c=Math.cos(a)*scale, s=Math.sin(a)*scale;
+  const pt=(u,v)=>{if(flip)v=-v;return [x+c*u-s*v,y+s*u+c*v];};
+  const [x1,y1]=pt(0,0), [x2,y2]=pt(12,0), [cx,cy]=pt(2,5), [tx,ty]=pt(8,7);
+  return group(0,"LINE",8,layer,10,x1,20,y1,11,x2,21,y2,
+    0,"CIRCLE",8,layer,10,cx+shift,20,cy,40,1.5*scale,
+    0,"TEXT",8,layer,10,tx,20,ty,40,2*scale,1,label,50,angle);
+}
+function blockDoc() {
+  const block=group(0,"BLOCK",2,"孔组",70,0,10,0,20,0)+line(0,0,10,0)+circle(2,4,1)+group(0,"ENDBLK");
+  const raw=group(0,"SECTION",2,"HEADER",9,"$ACADVER",1,"AC1027",0,"ENDSEC",0,"SECTION",2,"BLOCKS")+
+    block+group(0,"BLOCK",2,"外部图纸",70,4,1,"external.dwg",0,"ENDBLK",0,"ENDSEC",0,"SECTION",2,"ENTITIES",
+      0,"INSERT",2,"孔组",10,0,20,0,70,3,44,30,0,"INSERT",2,"孔组",10,0,20,0,
+      0,"INSERT",2,"孔组",10,150,20,20,50,90,0,"INSERT",2,"孔组",10,200,20,20,42,-1,
+      0,"INSERT",2,"外部图纸",10,2,20,2)+line(80,0,90,0)+circle(82,4,1)+group(0,"ENDSEC",0,"EOF");
+  return D.parse(new TextEncoder().encode(raw));
+}
+
+test("组合必须共享变换，核对文字、镜像、尺度、方向、图层、容差与区域",()=>{
+  const items=read(symbol(0,0)+symbol(30,0,{layer:"辅助"})+symbol(60,0,{angle:73})+
+    symbol(100,0,{flip:true})+symbol(140,0,{scale:1.75})+symbol(190,0,{flip:true,angle:29,scale:2})+
+    symbol(240,0,{label:"A8"})+symbol(290,0,{shift:.02})+symbol(0,0)+line(360,0,372,0)).items;
+  const ref=items.slice(0,3), before=JSON.stringify(items);
+  const count=options=>C.countGroups(items,ref,options);
+  assert.equal(count({}).length,2);assert.equal(count({sameLayer:true}).length,1);
+  assert.equal(count({layer:"辅助"}).length,1);assert.equal(count({rotate:true}).length,3);
+  assert.equal(count({mirror:true}).length,3);assert.equal(count({resize:true}).length,3);
+  const all=count({rotate:true,resize:true,mirror:true});assert.equal(all.length,6);
+  assert.equal(all.filter(g=>g.m.mirror).length,2);
+  assert.equal(new Set(all.flatMap(g=>g.members.map(v=>v.e.id))).size,18);
+  assert.equal(count({tolerance:.025}).length,3);
+  assert.equal(count({area:[0,-1,40,10]}).length,2);
+  assert.equal(count({area:[0,-1,35,10]}).length,1);
+  assert.equal(count({onlySelection:true,selection:new Set(items.slice(3,6).map(v=>v.e.id))}).length,1);
+  assert.equal(JSON.stringify(items),before);
+});
+test("实际 INSERT 阵列按整块统计，去除重叠实例和同形散件，记录外部参照",()=>{
+  const doc=blockDoc(), original=D.write(doc), base=C.prepare(doc), refs=base.items.slice(0,2);
+  assert.equal(base.external,1);assert.equal(base.links,1);
+  const blocks=C.countGroups(base.items,refs,{blockName:"孔组",rotate:true,mirror:true});
+  assert.equal(blocks.length,5);assert.equal(new Set(blocks.map(g=>g.blockId)).size,5);
+  assert.ok(blocks.every(g=>g.members.length===2 && g.members.every(v=>v.e.blockId===g.blockId)));
+  assert.equal(C.countGroups(base.items,refs,{blockName:"孔组"}).length,3);
+  assert.equal(C.countGroups(base.items,refs,{}).length,4);
+  assert.equal(D.write(doc),original);
+});
+test("圆心锚点识别旋转双孔，重叠和相邻组合不重复占用同一实体",()=>{
+  const items=read(circle(0,0,1)+circle(10,0,1)+circle(20,0,1)+circle(10,0,1)+circle(50,0,1)+circle(50,10,1)).items;
+  const groups=C.countGroups(items,items.slice(0,2),{rotate:true});
+  assert.equal(groups.length,2);assert.equal(new Set(groups.flatMap(g=>g.members)).size,4);
+  assert.equal(C.countGroups(items,items.slice(0,2),{}).length,1);
+});
+test("镜像两点与自动对齐保留圆弧逆时针方向及文字定位",()=>{
+  const arc=group(0,"ARC",10,3,20,4,40,2,50,35,51,215);
+  const items=read(arc+symbol(0,0)).items, m=C.twoPoints([0,0],[20,0],[0,0],[10,0],true);
+  const reflected=items.map(v=>C.moved(v,m));
+  close(reflected[0].e.start,-215*Math.PI/180);close(reflected[0].e.end,-35*Math.PI/180);
+  const inverse=C.automatic({items},{items:reflected},.001,true);
+  assert.ok(inverse.supported && inverse.m.mirror);
+  assert.deepEqual(stats(C.compare(items,reflected.map(v=>C.moved(v,inverse.m)),.001)),[4,0,0,0]);
+});
+test("千至万图元的组合计数不重用图元",()=>{
+  for (const n of [400,4000]) {
+    const source=Array.from({length:n},(_,i)=>symbol(60*(i%100),60*Math.floor(i/100),
+      {angle:i%4*90,scale:i%3===0?1.25:1,flip:i%5===1})).join("");
+    const items=read(source).items, start=performance.now();
+    const result=C.countGroups(items,items.slice(0,3),{rotate:true,resize:true,mirror:true});
+    const elapsed=performance.now()-start;
+    assert.equal(items.length,n*3);assert.equal(result.length,n);
+    assert.equal(new Set(result.flatMap(g=>g.members)).size,items.length);
+    console.log(`${items.length} entities → ${result.length} symbols in ${elapsed.toFixed(1)} ms`);
+  }
+});
+
+test("万孔阵列旋转缩放后只占用每个孔一次",()=>{
+  const source=Array.from({length:5000},(_,i)=>{
+    const x=50*(i%100), y=50*Math.floor(i/100), k=i%2?1.5:1;
+    return circle(x,y,2*k)+circle(x+(i%2?0:8*k),y+(i%2?8*k:0),k);
+  }).join("");
+  const items=read(source).items, start=performance.now();
+  const groups=C.countGroups(items,items.slice(0,2),{rotate:true,resize:true});
+  assert.equal(groups.length,5000);assert.equal(new Set(groups.flatMap(g=>g.members)).size,10000);
+  console.log(`10000 holes → ${groups.length} pairs in ${(performance.now()-start).toFixed(1)} ms`);
+});
+
+test("关闭图层、冻结图层都不参与比较和计数，旧版无 frozen 字段仍显示",()=>{
+  const layers=[{name:"关闭",visible:false},{name:"冻结",visible:true,frozen:true},{name:"普通",visible:true}];
+  const entities=layers.map((l,i)=>({type:"circle",layer:l.name,points:[[i,0]],r:1,id:String(i)}));
+  const prepared=C.prepare({layers,entities});
+  assert.deepEqual(prepared.items.map(v=>v.e.layer),["普通"]);
+  assert.equal(C.countGroups(prepared.items,null).length,1);
+});

@@ -13,7 +13,7 @@ def check(browser):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_content('<meta name="viewport" content="width=device-width,initial-scale=1"><body><button id="host">Host</button></body>')
     page.add_style_tag(path=str(STUDIO / "drawing.css"))
-    for script in ["dxf.js", "drawing.js"]:
+    for script in ["dxf.js", "measurement.js", "drawing.js"]:
         page.add_script_tag(path=str(STUDIO / script))
     js = page.evaluate
     js("""() => {

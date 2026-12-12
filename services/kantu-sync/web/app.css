@@ -52,6 +52,18 @@ article details { border-top: 1px solid var(--edge); }
 .item:last-child { border: 0; }
 .item p { white-space: pre-wrap; }
 .item .actions { margin-bottom: 0; }
+.ks-live { margin: 12px 0; padding: 12px; background: var(--soft); border-radius: 8px; }
+.ks-live .bar { margin-top: 8px; }
+.ks-project { margin-bottom: 12px; }
+.ks-entry { display: grid; grid-template-columns: 24px 1fr; align-items: center; gap: 4px; }
+.ks-batch { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0; }
+.ks-batch button { padding: 6px 8px; font-size: 13px; flex: 1 1 100px; }
+.ks-qr { display: block; width: min(100%,390px); height: auto; margin: 12px 0; image-rendering: pixelated; }
+.ks-laser { position: absolute; z-index: 1; pointer-events: none; transform: translate(-50%, -50%);
+  width: 14px; height: 14px; border: 2px solid white; border-radius: 50%; background: #e92632;
+  box-shadow: 0 0 0 4px #fb344a59, 0 0 14px #fb344aaa; }
+#result canvas { display: block; max-width: 100%; height: auto; margin-top: 12px; }
+#login:has(#result canvas) { max-width: 960px; }
 @media (max-width: 720px) {
   main, #status, header .bar { padding-inline: 12px; }
   .split, #team .split { grid-template-columns: 1fr; gap: 12px; }

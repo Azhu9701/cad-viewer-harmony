@@ -183,11 +183,14 @@ bool GetGeometry(const Dwg_Object_Entity& entity, DrawingRecord& record) {
       if (!t.LWPOLYLINE) return false;
       const auto& p = *t.LWPOLYLINE;
       if (!p.points || p.num_points < 2 || p.num_points > 4000000 ||
-          (p.num_bulges && !p.bulges) || p.num_bulges > p.num_points) return false;
-      n = {double(p.flag & 512),p.elevation,double(p.num_points)};
+          (p.num_bulges && !p.bulges) || p.num_bulges > p.num_points ||
+          (p.num_widths && !p.widths) || p.num_widths > p.num_points) return false;
+      n = {double(p.flag & 512),p.elevation,double(p.num_points),p.const_width};
       for (unsigned i = 0; i < p.num_points; ++i) {
         n.push_back(p.points[i].x); n.push_back(p.points[i].y);
         n.push_back(i < p.num_bulges ? p.bulges[i] : 0);
+        n.push_back(i < p.num_widths ? p.widths[i].start : 0);
+        n.push_back(i < p.num_widths ? p.widths[i].end : 0);
       }
       break;
     }
@@ -213,8 +216,9 @@ bool GetGeometry(const Dwg_Object_Entity& entity, DrawingRecord& record) {
   return true;
 }
 
-bool InspectDrawing(const Dwg_Data& data, size_t count, DrawingRecords& expected, bool verify) {
-  if (!data.object || data.header.version != R_2000) return false;
+bool InspectDrawing(const Dwg_Data& data, size_t count, DrawingRecords& expected, bool verify,
+                    Dwg_Version_Type target) {
+  if (!data.object || data.header.version != target) return false;
   size_t actual = 0;
   for (unsigned i = 0; i < data.num_objects; ++i) {
     const auto& obj = data.object[i];
@@ -308,7 +312,8 @@ bool DwgToDxf(const std::string& inputPath, const std::string& outputPath, std::
   return ConvertDwg(inputPath, outputPath, error, true);
 }
 
-bool DxfToDwg(const std::string& inputPath, const std::string& outputPath, std::string& error) {
+static bool ExportDwg(const std::string& inputPath, const std::string& outputPath,
+                      std::string& error, Dwg_Version_Type target) {
   error.clear();
   struct stat input{}, destination{};
   if (inputPath.empty() || inputPath == "-" || outputPath.empty() || outputPath == "-" ||
@@ -347,9 +352,11 @@ bool DxfToDwg(const std::string& inputPath, const std::string& outputPath, std::
         error = "DXF 解析未通过校验，状态码 " + std::to_string(read);
         return false;
       }
-      source.data.header.version = R_2000;
+      // The bridge always supplies a normalized R2000 DXF; the encoder selects
+      // the actual binary release. Never retag the bytes of an encoded drawing.
+      source.data.header.version = target;
       if (source.data.header.from_version == R_INVALID) source.data.header.from_version = R_2000;
-      if (!InspectDrawing(source.data, count, expected, false)) {
+      if (!InspectDrawing(source.data, count, expected, false, target)) {
         error = "DXF 含未支持的图元、无效图层或不完整数据，未写出 DWG。";
         return false;
       }
@@ -361,7 +368,7 @@ bool DxfToDwg(const std::string& inputPath, const std::string& outputPath, std::
     }
     DwgDocument result;
     const int decoded = dwg_read_file(temporary.path.c_str(), &result.data);
-    if (decoded != 0 || !InspectDrawing(result.data, count, expected, true)) {
+    if (decoded != 0 || !InspectDrawing(result.data, count, expected, true, target)) {
       error = "DWG 回读校验失败，未保存文件。请改用 DXF 另存。";
       return false;
     }
@@ -373,6 +380,18 @@ bool DxfToDwg(const std::string& inputPath, const std::string& outputPath, std::
     return false;
   }
   return true;
+}
+
+bool DxfToDwg(const std::string& input, const std::string& output, std::string& error) {
+  return ExportDwg(input, output, error, R_2000);
+}
+
+bool DxfToDwgR14(const std::string& input, const std::string& output, std::string& error) {
+  return ExportDwg(input, output, error, R_14);
+}
+
+bool DxfToDwgR13(const std::string& input, const std::string& output, std::string& error) {
+  return ExportDwg(input, output, error, R_13);
 }
 
 }  // namespace drawing

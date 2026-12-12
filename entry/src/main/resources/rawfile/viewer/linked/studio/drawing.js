@@ -3,7 +3,7 @@
  * getDocument() 返回 DXF 原文档，getSelection() 返回当前图元数组。请将两者视为只读。
  * replaceDocument(doc) 和 addEntities(array) 作为单次可撤销编辑。保留原文档的 DXF 记录。
  * fit() 适配可见图元，focus(id | entity | array) 定位，getView()/setView({center,scale,layout}) 读写视图。
- * getMeasurements() 返回本次打开期间的测量记录副本，含 label/type/value/unit/points/layout。
+ * getMeasurements() 获取当前版本的记录。getFingerprint()、exportMeasurements()、importMeasurements() 用于跨端复核。
  */
 (function (global) {
   "use strict";
@@ -69,6 +69,7 @@
     if (e.type === "ellipse") return ellipsePoints(e);
     if (e.type === "image") return [p[0], p[1], add(p[1], sub(p[2], p[0])), p[2], p[0]];
     if (e.type === "text") {
+      if(s?.text) { const box=s.text.box(e);return [...box,box[0]]; }
       const text = String(e.text || "").split("\n"), h = e.height || 2.5;
       const w = text.reduce((n, s) => Math.max(n, s.replace(/[^\x00-\x7F]/g, "xx").length), 1) * .63 * h;
       const dir = direction(e.rotation || 0), x = mul(dir, w), y = mul(left(dir), h);
@@ -202,6 +203,13 @@
       return add(base, mul(add(mul(v, Math.cos(theta)), mul(left(v), Math.sin(theta))), factor));
     };
     const out = {...e, points: e.points.map(apply)};
+    if (e.vertices) out.vertices = e.vertices.map(apply);
+    if (e.spline) out.spline = {...e.spline, controlPoints:e.spline.controlPoints.map(apply)};
+    if (mirror && e.bulges) out.bulges = e.bulges.map(b => -(b || 0));
+    if (factor !== 1 && e.type === "polyline") {
+      if (e.constantWidth != null) out.constantWidth = factor * e.constantWidth;
+      for (const key of ["startWidths", "endWidths"]) if (e[key]) out[key] = e[key].map(w => factor * w);
+    }
     if (roundEdge(e)) out.r = factor * e.r;
     if (e.type === "arc") {
       out.start = wrap(turn(mirror ? e.end : e.start));
@@ -218,6 +226,13 @@
     return out;
   }
 
+  function editedPath(e, points, closed = e.closed) {
+    const result = {...e, points, closed};
+    if (e.type === "polyline") {
+      for (const key of ["vertices", "bulges", "spline", "startWidths", "endWidths", "sourceType"]) delete result[key];
+    }
+    return result;
+  }
   function offset(e, amount, side) {
     positive(amount, "偏移距离");
     if (roundEdge(e)) {
@@ -249,7 +264,7 @@
     if (lines.some(([a, b], j) => dot(sub(b, a), sub(points[(j + 1) % points.length], points[j])) <= 0)) {
       throw Error("偏移导致边消失，请减小距离");
     }
-    return {...e, points};
+    return editedPath(e, points);
   }
 
   // 按累计线长（圆弧按圆心角）确定点选位置，保留切点两侧的剩余部分。
@@ -293,7 +308,7 @@
         }
         if (b > length && closed) for (let i = 1; i < lengths.length && lengths[i] < b - length - EPS; i++) points.push(path[i]);
         points.push(along(closed && b > length ? b - length : b));
-        return {...e, closed: false, points};
+        return editedPath(e, points, false);
       };
     }
     hits.sort((a, b) => a - b);
@@ -379,20 +394,22 @@
     offset: "偏移", chamfer: "倒角", fillet: "圆角", distance: "距离", area: "面积", angle: "角度",
     radius: "半径", diameter: "直径", records: "记录", length: "连续长度", arcLength: "弧长", sideArea: "立面面积",
     settings: "比例与精度", annotate: "标注结果", pointLine: "点到直线", fixed: "定距", contour: "轮廓面积",
-    virtual: "虚拟鼠标", shortcuts: "快捷键"
+    virtual: "虚拟鼠标", shortcuts: "快捷键", paper:"图纸显示", regen:"重生成", curveLength:"对象长度",
+    adjust:"调整测点", divide:"定数等分", grip:"夹点编辑", brush:"格式刷", fill:"颜色填充", polar:"极轴", track:"捕捉追踪"
   };
   const groups = {
-    pick: ["select", "box", "all", "clear", "props", "delete", "virtual", "shortcuts"],
+    pick: ["select", "box", "all", "clear", "props", "delete", "paper", "regen", "polar", "track", "virtual", "shortcuts"],
     draw: ["line", "polyline", "circle", "rect", "arc", "point", "text", "dim"],
-    edit: ["move", "copy", "mirror", "rotate", "scale", "offset", "trim", "extend", "chamfer", "fillet", "delete"],
-    measure: ["distance", "area", "angle", "length", "radius", "diameter", "arcLength", "sideArea", "pointLine", "fixed", "contour", "dim", "records", "settings"]
+    edit: ["move", "copy", "mirror", "rotate", "scale", "offset", "trim", "extend", "chamfer", "fillet", "grip", "brush", "divide", "fill", "delete"],
+    measure: ["distance", "area", "angle", "length", "curveLength", "radius", "diameter", "arcLength", "sideArea", "pointLine", "fixed", "contour", "dim", "records", "settings"]
   };
   const steps = {
-    pointLine: ["点选测量点", "点选目标直线或多段线边"], fixed: ["点选起点", "点选方向后输入实际长度"], contour: ["点选封闭多段线或圆"],
+    pointLine: ["点选测量点", "点选目标直线或多段线边"], fixed: ["点选起点", "点选方向后输入实际长度"], contour: ["点选闭合轮廓"], curveLength:["点选直线、曲线或多段线"],
     box: ["点选范围的一个角", "点对角，选中框内图元"],
     line: ["点选起点", "点选终点"], rect: ["点选第一个角", "点选对角"], circle: ["点选圆心", "点圆周或输入半径"],
     arc: ["点选起点", "点选经过点", "点选终点"], polyline: ["点选起点", "继续点选顶点，或完成"],
     point: ["点选位置"], text: ["点选文字左下角"], dim: ["点选第一端", "点选第二端", "点选尺寸线位置"],
+    adjust:["指定新的取点位置"], divide:["选择要等分的对象"], grip:["点选要移动的顶点","指定新位置"], brush:["点选格式来源","点选目标对象"], fill:["选择闭合轮廓"],
     move: ["点选基点", "点选目标位置"], copy: ["点选基点", "点选副本位置"], mirror: ["点镜像轴起点", "点镜像轴终点"],
     rotate: ["点选旋转中心"], scale: ["点选缩放中心"], offset: ["点选要偏移的图元", "点选偏移哪一侧"],
     trim: ["点选剪切边界", "点选要剪掉的部分"], extend: ["点选延伸边界", "点选靠近要延伸的一端"],
@@ -403,16 +420,16 @@
     length: ["点选起点", "继续点选或完成"], sideArea: ["点选立面起点", "点选立面边界，完成后输入高度"]
   };
   const changes = ["copy", "move", "mirror", "rotate", "scale"];
-  const byEntity = ["trim", "extend", "fillet", "chamfer", "offset", "radius", "diameter", "arcLength"];
+  const byEntity = ["trim", "extend", "fillet", "chamfer", "offset", "radius", "diameter", "arcLength", "curveLength"];
   const continuous = ["polyline", "area", "length", "sideArea"];
-  const precisionText = m => m.value.toFixed(m.precision) + (m.unit === "°" ? "" : " ") + m.unit;
+  const precisionText = m => (m.approximate ? "≈ " : "") + m.value.toFixed(m.precision) + (m.unit === "°" ? "" : " ") + m.unit;
   const sizeLabel = {rotate: "角度（逆时针为正，度）", scale: "缩放倍率", fillet: "圆角半径", chamfer: "等距倒角距离", offset: "偏移距离", circle: "半径"};
   const emptyLayer = name => ({name, visible: true, locked: false});
   let s = null, uid = 0;
   const fresh = () => "kd-" + Date.now().toString(36) + "-" + (++uid).toString(36);
   const $ = selector => s.root.querySelector(selector);
   const layerOf = e => s.layers.get(e.layer);
-  const shown = name => s.isolate ? s.isolate === name : s.layers.get(name)?.visible !== false;
+  const shown = name => !s.layers.get(name)?.frozen && (s.isolate ? s.isolate === name : s.layers.get(name)?.visible !== false);
   const editable = name => shown(name) && !s.layers.get(name)?.locked;
   const currentLayer = () => {
     if (!editable(s.layer)) throw Error("请在图层中选择可见且未锁定的当前层");
@@ -427,6 +444,8 @@
       const layer = String(e.layer ?? "0");
       if (!layers.has(layer)) layers.set(layer, emptyLayer(layer));
       ids.add(id);
+      const group=global.KantuDimensions?.groupKey?.(e);
+      if(group && !e.measurementId) return {...e,id,layer,measurementId:group.id,dimensionKind:group.kind};
       return id === e.id && e.layer === layer ? e : {...e, id, layer};
     });
     doc.layers = [...layers.values()]; doc.entities = entities;
@@ -441,7 +460,7 @@
     if (!s.layouts.has(s.layout)) s.layout = "Model";
     s.items = []; s.byId = new Map();
     for (const e of s.doc.entities) {
-      if (e.hidden || layoutOf(e) !== s.layout || !shown(e.layer) || !drawable(e)) continue;
+      if (e.hidden || e.visible === false || layoutOf(e) !== s.layout || !shown(e.layer) || !drawable(e)) continue;
       let item = s.cache.get(e);
       if (!item) { item = shape(e); s.cache.set(e, item); }
       s.items.push(item); s.byId.set(e.id, item);
@@ -452,18 +471,107 @@
   }
   const getSelection = () => s ? [...s.selected].map(id => s.byId.get(id)?.e).filter(Boolean) : [];
   const getDocument = () => s?.doc ?? null;
-  const getMeasurements = () => s ? s.records.map(m => ({...m, points: m.points.map(p => p.slice())})) : [];
+  const M = global.KantuMeasurements;
+  function getFingerprint() {
+    if (!s || !M) throw Error("请先打开图纸并加载测量模块");
+    if (s.fingerprintRevision!==s.revision) {
+      s.fingerprint=M.fingerprint(s.doc); s.fingerprintRevision=s.revision;
+    }
+    return s.fingerprint;
+  }
+  function currentRecords() {
+    if (!s) return [];
+    if (!M) return s.records;
+    const hash=getFingerprint();
+    if (!s.recordCache.has(hash)) {
+      let rows=[], message="";
+      try { rows=M.load(s.doc,hash); }
+      catch (error) { message="未能读取本机记录，当前会话仍可导出。"; }
+      s.recordCache.set(hash,{rows,message});
+    }
+    s.records=s.recordCache.get(hash).rows;return s.records;
+  }
+  const getMeasurements=()=>JSON.parse(JSON.stringify(currentRecords()));
+  function persist(rows) {
+    if(!M) { s.records=rows; return; }
+    const hash=getFingerprint(), entry=s.recordCache.get(hash);
+    M.encode(hash,s.doc.unit,rows);
+    try {
+      if(entry.message) throw Error(entry.message);
+      M.save(s.doc,hash,rows);
+    } catch {
+      entry.message="本机记录未写入，请导出复核包保存。"; notify(entry.message);
+    }
+    entry.rows=s.records=rows;
+  }
+  function exportMeasurements() {
+    const hash=getFingerprint();
+    return M.encode(hash,s.doc.unit,currentRecords());
+  }
+  function importMeasurements(input) {
+    const hash=getFingerprint(), rows=M.validate(input,s.doc,hash);
+    const local=currentRecords(), merged=M.merge(local,rows);
+    const comments=list=>list.reduce((n,m)=>n+m.reviews.length,0);
+    persist(merged);
+    return {added:merged.length-local.length,reviews:comments(merged)-comments(local),total:merged.length};
+  }
+  function addReview(id,reviewer,note,verdict) {
+    const local=currentRecords(), index=local.findIndex(m=>m.id===id);
+    if(index<0) throw Error("当前版本未找到此记录");
+    if(!["checked","recheck"].includes(verdict) || !reviewer.trim() || reviewer.length>60 || note.length>500) throw Error("请填写复核人和有效意见");
+    const review={id:M.token(),created:Date.now(),reviewer:reviewer.trim(),note:note.trim(),verdict};
+    persist(M.merge(local,[{...local[index],reviews:[review]}]));
+  }
+  function reviewMeasurements() {
+    const U=global.KantuUI,F=global.KantuFiles, host=s,hash=getFingerprint();
+    const {body}=U.sheet("测量复核与交换"),summary=U.el("p"), list=U.el("div","","kd-reviews");
+    const verify=()=>{if(s!==host || hash!==getFingerprint()) throw Error("图纸已更换，请重新打开复核面板");};
+    function detail(m) {
+      verify();const panel=U.sheet(m.label+" · "+precisionText(m));
+      const box=panel.body;
+      box.append(U.el("p",`${m.layout==="Model"?"模型":m.layout} · 1 ∶ ${m.ratio} · ${m.precision} 位小数 · ${m.points.length} 个取点`));
+      box.append(U.button("定位取点",()=>{verify();U.closeAll();recall(currentRecords().findIndex(row=>row.id===m.id));}));
+      for(const rev of m.reviews) box.append(U.el("p",`${rev.reviewer} · ${rev.verdict==="checked"?"已核对":"需复测"} · ${new Date(rev.created).toLocaleString()} ${rev.note}`));
+      const reviewer=U.field(box,"复核人"),note=U.field(box,"意见（可选）","","textarea");
+      reviewer.maxLength=60;note.maxLength=500;
+      const save=verdict=>{verify();addReview(m.id,reviewer.value,note.value,verdict);panel.close();refreshList();};
+      box.append(U.bar(U.button("需复测",()=>save("recheck")),U.button("已核对",()=>save("checked"),true)));
+    }
+    function refreshList() {
+      const rows=currentRecords(), problem=s.recordCache.get(hash).message;
+      summary.textContent=`本版本 ${rows.length} 条记录。${problem||"在本机按图纸内容保存，换设备时导入同版本复核包。"}`;
+      list.replaceChildren();
+      for(const m of [...rows].reverse()) {
+        const last=m.reviews.at(-1);
+        const status=last?`${last.verdict==="checked"?"已核对":"需复测"} · ${last.reviewer} · ${m.reviews.length} 条意见`:"待复核";
+        list.append(U.row(m.label+" · "+precisionText(m),status,()=>detail(m)));
+      }
+    }
+    const fp=U.el("code",hash,"kd-fingerprint");
+    body.append(summary,U.el("strong","图纸指纹 · SHA-256"),fp,
+      U.bar(U.button("导入复核包",async()=>{
+        const f=await F.pick(["json"]);if(!f) return;verify();
+        const result=importMeasurements(f.bytes);refreshList();F.toast(`新增 ${result.added} 条测量、${result.reviews} 条复核意见`);
+      }),U.button("导出复核包",async()=>{
+        verify();if(!currentRecords().length) throw Error("本版本还没有测量记录");
+        await F.save(s.name.replace(/[.][^.]+$/,"")+"-测量复核.json",exportMeasurements());
+      },true)),list);
+    refreshList();
+  }
   function snapshot() {
     const {doc, revision, layer, layout, selected, isolate} = s;
     return {doc, revision, entities: doc.entities, layers: doc.layers, layer, layout, selected: new Set(selected), isolate};
   }
   function commit({doc = s.doc, entities = doc.entities, layers = doc.layers, selected = s.selected, layer = s.layer, isolate = s.isolate}) {
+    const linked=global.KantuDimensions?.reconcile?.(s.doc,{entities,layers});
+    if(linked) entities=linked.entities;
     s.undo.push(snapshot());
     if (s.undo.length > Math.min(80, Math.max(5, Math.floor(2500000 / (entities.length || 1))))) s.undo.shift();
     s.redo.length = 0; s.revision = ++s.serial;
     if (layer !== s.layer) s.previous = s.layer;
     s.doc = doc; doc.entities = entities; doc.layers = layers; s.selected = new Set(selected); s.layer = layer; s.isolate = isolate;
     refresh(); resetCommand();
+    if(linked?.message) notify(linked.message);
   }
   function history(undo) {
     const list = undo ? s.undo : s.redo;
@@ -490,7 +598,12 @@
       if (!drawable(entity)) throw Error("图元缺少有效坐标或尺寸");
       return entity;
     });
+    const repeat=s.aids?.repeat && groups.draw.includes(s.op) && s.op!=="dim" ? s.op : null;
     commit({entities: s.doc.entities.concat(list), layers: [...layers.values()], selected: list.map(e => e.id)});
+    if(repeat) {
+      resetCommand(repeat);
+      if(repeat==="line"){s.points=[list.at(-1).points[1]];update();}
+    }
     return list;
   }
   function revise(changed, extra = [], selected) {
@@ -522,7 +635,7 @@
           if (!labels.has(e.measurementId)) labels.set(e.measurementId, fresh());
           e.measurementId = labels.get(e.measurementId);
         }
-        delete e.blockId; delete e.block;
+        delete e.blockId; delete e.block; delete e.kantuDim;
       }
       addEntities(result);
     } else revise(new Map(result.map(e => [e.id, e])));
@@ -536,6 +649,7 @@
   const zoom = n => clamp(n, 1e-8, 1e7);
   function setView(view) {
     if (!s || !view) return false;
+    s.aids?.remember();
     if (view.layout != null && view.layout !== s.layout) {
       if (!s.layouts.has(view.layout)) return false;
       s.layout = view.layout; s.selected.clear(); refresh(); resetCommand(); fit();
@@ -545,6 +659,7 @@
     render(); return true;
   }
   function frame(list, fraction) {
+    s.aids?.remember();
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const {box} of list) {
       x0 = Math.min(x0, box[0]); y0 = Math.min(y0, box[1]); x1 = Math.max(x1, box[2]); y1 = Math.max(y1, box[3]);
@@ -553,11 +668,19 @@
     s.scale = x1 > x0 || y1 > y0 ? zoom(fraction * Math.min(s.w / (x1 - x0), s.h / (y1 - y0))) : Math.min(s.w, s.h) / 120;
     render();
   }
-  function fit() { if (s) frame(s.items.concat(global.KantuHatch?.bounds(s.doc,s.layout,shown) || []), .8); }
+  function fit() {
+    if(!s)return;
+    const boxes=global.KantuHatch?.bounds(s.doc,s.layout,shown) || [];
+    for (const image of s.doc.embedded||[]) {
+      if (image.reason || image.hidden || !shown(image.layer) || layoutOf(image)!==s.layout || !image.points?.slice(0,3).every(valid) || image.points.length<3) continue;
+      const [a,b,c]=image.points;boxes.push({box:bounds([a,b,c,add(c,sub(b,a))])});
+    }
+    frame(s.items.concat(boxes),.8);
+  }
   function focus(input) {
     if (!s) return false;
     const ids = new Set((Array.isArray(input) ? input : [input]).map(e => String(e?.id ?? e)));
-    const list = s.doc.entities.filter(e => ids.has(e.id) && !e.hidden && drawable(e));
+    const list = s.doc.entities.filter(e => ids.has(e.id) && !e.hidden && e.visible !== false && drawable(e));
     if (!list.length) return false;
     const first = list[0];
     if (s.isolate && s.isolate !== first.layer) s.isolate = null;
@@ -572,6 +695,9 @@
 
   function colors() {
     const style = getComputedStyle(s.root), val = key => style.getPropertyValue(key).trim();
+    if (s.aids?.sun) return {text:"#000",primary:"#565656",line:"#d6d6d6",muted:"#4a4a4a",accent:"#111",panel:"#fff"};
+    if (s.paper === "black") return {text:"#f5f7fa",primary:"#7db8ff",line:"#28303b",muted:"#8494aa",accent:"#8cbfff",panel:"#111824"};
+    if (s.paper === "white") return {text:"#101626",primary:"#2054ed",line:"#e2e7ef",muted:"#687888",accent:"#2054ed",panel:"#fff"};
     return {text: val("--text") || "#192640", primary: val("--primary") || "#2054ed", line: val("--line") || "#d6dfef",
       muted: val("--muted") || "#63718a", accent: val("--accent") || "#2054ed", panel: val("--panel") || "#ffffff"};
   }
@@ -580,6 +706,32 @@
     for (const p of points) ctx.lineTo(X(p), Y(p));
     if (close) ctx.closePath();
     ctx.stroke();
+  }
+  function paintWidths(item) {
+    const {e,path}=item, ctx=s.ctx;
+    if (e.constantWidth>0) {
+      ctx.save(); ctx.lineCap="butt"; ctx.lineJoin="miter"; ctx.lineWidth=Math.max(ctx.lineWidth,e.constantWidth*s.scale);
+      strokePath(ctx,path); ctx.restore(); return;
+    }
+    // Variable widths are specified at the ends of the original segment, before arc sampling.
+    if (!e.startWidths?.length && !e.endWidths?.length) { strokePath(ctx,path); return; }
+    const vertices=e.vertices || path;
+    let i=0;
+    for (let j=0;j<vertices.length && i<path.length-1;j++) {
+      const end=vertices[(j+1)%vertices.length], start=i;
+      do {i++;} while(i<path.length-1 && dist(path[i],end)>EPS);
+      const a=e.startWidths?.[j] || 0, b=e.endWidths?.[j] ?? a;
+      for(let k=start;k<i;k++) {
+        const p=path[k], q=path[k+1]; if (dist(p,q)<EPS) continue;
+        if (!(a>0 || b>0)) { strokePath(ctx,[p,q]);continue; }
+        const n=left(unit(sub(q,p)));
+        const side=t=>mul(n,Math.max(0,a+(b-a)*(t-start)/(i-start))/2);
+        const u=side(k),v=side(k+1);
+        ctx.beginPath();
+        for (const corner of [add(p,u),add(q,v),sub(q,v),sub(p,u)]) ctx.lineTo(X(corner),Y(corner));
+        ctx.closePath();ctx.fill();
+      }
+    }
   }
   function paint(item, color) {
     const ctx = s.ctx, {e, path} = item, p = e.points[0], x = X(p), y = Y(p);
@@ -592,12 +744,13 @@
       const h = (e.height || 2.5) * s.scale;
       if (h < 1) return;
       ctx.save(); ctx.translate(x, y); ctx.rotate(-(e.rotation || 0)); ctx.scale(h / 32, h / 32);
-      ctx.font = "32px sans-serif"; ctx.textBaseline = "bottom";
+      ctx.font = "32px " + (s.text?.family(e)||"sans-serif"); ctx.textBaseline = "bottom";
       String(e.text || "").split("\n").forEach((line, i) => ctx.fillText(line, 0, i * 40)); ctx.restore();
     } else if (e.type === "point") {
       ctx.beginPath(); ctx.arc(x, y, 3, 0, TAU); ctx.fill();
     } else {
-      strokePath(ctx, path);
+      if (s.showWidths && e.type==="polyline" && !e.filled) paintWidths(item);
+      else strokePath(ctx, path);
       if (e.filled) ctx.fill();
       if (e.type === "image") {
         strokePath(ctx, [path[0], path[2]]); strokePath(ctx, [path[1], path[3]]);
@@ -639,6 +792,7 @@
     const {ctx, op, points, hover} = s, p = hover?.p, guide = p ? [...points, p] : points;
     ctx.strokeStyle = theme.primary; ctx.lineWidth = 1.8; ctx.setLineDash([6, 4]);
     if (guide.length > 1) strokePath(ctx, guide, op === "area");
+    if(hover?.guides)for(const q of hover.guides)strokePath(ctx,[q,p]);
     if (p && points.length) {
       try {
         let ghost = [];
@@ -677,14 +831,21 @@
     ctx.strokeStyle = theme.muted; ctx.globalAlpha = .4; ctx.beginPath();
     ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke(); ctx.globalAlpha = 1;
     const view = [x0, y0, x1, y1];
+    if(s.text?.gray){ctx.save();ctx.filter="grayscale(1) opacity(.6)";}
+    global.KantuEmbedded?.paint?.(ctx,s.doc,s.layout,screen,shown,render);
     global.KantuHatch?.paint(ctx, s.doc, s.layout, screen, shown, theme.accent, view);
+    global.KantuResources?.paintPatterns(ctx, s.doc, s.layout, screen, shown, theme.accent, view);
+    if(s.text?.gray)ctx.restore();
     for (const item of s.items) {
       if (!overlaps(item.box, view)) continue;
       const e = item.e, layer = layerOf(e), selected = s.selected.has(e.id) || e.id === s.reference?.id;
-      const color = e.color || layer?.color;
+      const color = s.aids?.sun ? theme.text : s.text?.dimmed(e) ? "#888888" : e.color || layer?.color;
       const ink = !color || /^(#(?:000(?:000)?|fff(?:fff)?)|white|black)$/i.test(color) ? theme.text : color;
-      ctx.globalAlpha = layer?.locked ? .64 : 1; ctx.lineWidth = selected ? 2.7 : 1.45;
+      ctx.globalAlpha = layer?.locked ? .64 : 1; ctx.lineWidth = selected ? 2.7 : s.aids?.sun ? 2 : 1.45;
+      const dash=global.KantuEmbedded?.dash?.(s.doc,e,s.scale);
+      if(dash?.length)ctx.setLineDash(dash);
       paint(item, selected ? theme.primary : ink);
+      if(dash?.length)ctx.setLineDash([]);
       if (selected && s.selected.size < 32) {
         if (e.type === "text") strokePath(ctx, item.path);
         for (const p of (item.marks || e.points).slice(0, 36)) marker(p, theme.primary, 2.8);
@@ -721,6 +882,24 @@
       const a = s.points[s.points.length - 1], [dx, dy] = sub(v.p, a);
       return {p: Math.abs(dx) > Math.abs(dy) ? [v.p[0], a[1]] : [a[0], v.p[1]], label: "正交"};
     }
+    if (s.polar && s.points.length && ["line","polyline","move","copy","distance","mirror"].includes(s.op)) {
+      const origin=s.points.at(-1), delta=sub(v.p,origin), a=Math.round(angle(delta)/(Math.PI/4))*Math.PI/4;
+      const axis=direction(a);
+      return {p:add(origin,mul(axis,dot(delta,axis))),label:`极轴 ${Math.round(a*180/Math.PI)}°`};
+    }
+    if (s.track && !v.label) {
+      let dx=8/s.scale,dy=8/s.scale,rx,ry;
+      for(const item of s.items) {
+        if(Math.min(Math.abs(p[0]-item.box[0]),Math.abs(p[0]-item.box[2]))>dx &&
+           Math.min(Math.abs(p[1]-item.box[1]),Math.abs(p[1]-item.box[3]))>dy &&
+           !overlaps(item.box,[p[0]-dx,-Infinity,p[0]+dx,Infinity]) && !overlaps(item.box,[-Infinity,p[1]-dy,Infinity,p[1]+dy]))continue;
+        for(const q of item.e.vertices||item.e.points) {
+          const x=Math.abs(p[0]-q[0]),y=Math.abs(p[1]-q[1]);
+          if(x<dx){dx=x;rx=q;}if(y<dy){dy=y;ry=q;}
+        }
+      }
+      if(rx||ry) return {p:[rx?rx[0]:p[0],ry?ry[1]:p[1]],label:"追踪",guides:[rx,ry].filter(Boolean)};
+    }
     return v;
   }
   function local(event) {
@@ -731,6 +910,9 @@
     s.scale = zoom(s.scale * factor); s.center = add(s.center, sub(anchor, world(q))); render();
   }
   function gestures(canvas) {
+    s.gestureEvents = new AbortController();
+    const {signal}=s.gestureEvents;
+    const listen=(event,callback,options={})=>canvas.addEventListener(event,callback,{...options,signal});
     const fingers = new Map();
     const target = q => s.virtual ? [q[0], Math.max(0, q[1] - 52)] : q;
     let start, center, pinch, moved, multiple;
@@ -738,17 +920,17 @@
       const [a, b] = [...fingers.values()];
       return {at: world(mid(a, b)), distance: Math.max(1, dist(a, b)), scale: s.scale};
     }
-    canvas.addEventListener("pointerdown", ev => {
+    listen("pointerdown", ev => {
       if (ev.button !== 0 && ev.button !== 1) return;
       const q = local(ev);
       canvas.setPointerCapture(ev.pointerId); fingers.set(ev.pointerId, q);
       if (fingers.size === 1) {
-        start = q; center = s.center; moved = multiple = false;
+        start = q; center = s.center; moved = multiple = false; s.aids?.begin(q);
         if (s.op !== "select" || s.virtual) s.hover = candidate(target(q));
-      } else { multiple = true; s.hover = null; pinch = pinchState(); }
+      } else { s.aids?.abortStroke(); s.aids?.remember(); multiple = true; s.hover = null; pinch = pinchState(); }
       render();
     });
-    canvas.addEventListener("pointermove", ev => {
+    listen("pointermove", ev => {
       const q = local(ev);
       if (!fingers.has(ev.pointerId)) {
         if (!fingers.size && ev.pointerType === "mouse" && s.op !== "select") { s.hover = candidate(q); render(); }
@@ -759,6 +941,7 @@
         const [a, b] = [...fingers.values()];
         zoomAt(mid(a, b), pinch.scale / s.scale * Math.max(1, dist(a, b)) / pinch.distance, pinch.at);
       } else if (!multiple) {
+        if (s.aids?.drag(q)) return;
         if (dist(q, start) > 5) moved = true;
         if (s.op === "select" && !s.virtual) {
           if (moved) s.center = add(center, [(start[0] - q[0]) / s.scale, (q[1] - start[1]) / s.scale]);
@@ -770,15 +953,16 @@
       if (!fingers.delete(ev.pointerId)) return;
       if (fingers.size >= 2) pinch = pinchState();
       s.hover = null; render();
-      if (ev.type !== "pointerup" || multiple || (moved && s.op === "select" && !s.virtual)) return;
+      if (ev.type !== "pointerup" || multiple) { s.aids?.abortStroke(); return; }
+      if (s.aids?.finish(local(ev)) || (moved && s.op === "select" && !s.virtual)) return;
       act(() => place(candidate(target(local(ev))).p));
     };
-    for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(event, end);
-    canvas.addEventListener("pointerleave", () => { if (!fingers.size) { s.hover = null; render(); } });
-    canvas.addEventListener("wheel", ev => {
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) listen(event, end);
+    listen("pointerleave", () => { if (!fingers.size) { s.hover = null; render(); } });
+    listen("wheel", ev => {
       ev.preventDefault(); zoomAt(local(ev), Math.exp(-clamp(ev.deltaY, -250, 250) * .002));
     }, {passive: false});
-    canvas.addEventListener("contextmenu", ev => ev.preventDefault());
+    listen("contextmenu", ev => ev.preventDefault());
   }
 
   const icons = {
@@ -843,7 +1027,7 @@
         n ? `已选 ${n} 个 · 再点可多选，点空白取消` : s.items.length ? "点选图元 · 拖动平移 · 双指缩放" :
           s.doc.entities.length ? "当前无可见图元，请检查布局或图层" : "空白图纸 · 从绘图工具开始";
       const strip = s.measurement ? ["annotate", "records", "clear", ...groups[tab].filter(k => k !== "records" && k !== "clear")] : groups[tab];
-      buttons = strip.map(k => button(k, tools[k], undefined, k === "select" ? toggle(true) : k === "annotate" ? primary : "")).join("");
+      buttons = strip.map(k => button(k, tools[k], undefined, k === "select" ? toggle(true) : ["track","polar","virtual"].includes(k) ? toggle(s[k]) : k === "annotate" ? primary : "")).join("");
     } else {
       const index = s.reference ? 1 : Math.min(points.length, steps[op].length - 1);
       const waiting = changes.includes(op) && !n;
@@ -897,28 +1081,82 @@
       place(target);
     }, "落点");
   }
+  function regenerate() {
+    if (!s) throw Error("请先打开图纸");
+    s.cache=new WeakMap(); refresh(); resize(); update();
+    notify(`已重生成当前布局 · ${s.items.length} 个可见图元`);
+    return s.items.length;
+  }
+  function paperSettings() {
+    const choices=[["auto","跟随主题"],["black","黑底"],["white","白底"]];
+    const options=choices.map(([key,title])=>`<option value="${key}" ${s.paper===key?"selected":""}>${title}</option>`).join("");
+    sheet("图纸显示",`<label>画布背景<select name="paper">${options}</select></label>` +
+      `<label class="kd-check"><input name="widths" type="checkbox" ${s.showWidths?"checked":""}>显示多段线宽度</label>` +
+      "<p>仅调整画布。图纸颜色、源线宽和导出文件保持不变。</p>", data=>{
+        s.paper=data.get("paper"); s.root.dataset.paper=s.paper; s.showWidths=data.has("widths"); regenerate();
+      },"应用");
+  }
   function properties() {
-    const list = getSelection();
+    const list=getSelection();
     if (!list.length) throw Error("请先点选图元");
-    const item = list[0], text = list.length === 1 && item.type === "text";
-    const options = [...s.layers.keys()].filter(editable).map(name => `<option ${name === item.layer ? "selected" : ""}>${esc(name)}</option>`).join("");
-    const mixed = list.some(e => e.layer !== item.layer);
-    const form = `<label>图层<select name="layer">${mixed ? '<option value="" selected>保留原图层</option>' : ""}${options}</select></label>` +
-      (text ? input("text", "文字内容", item.text, false) + input("height", "字高", item.height || 2.5) + input("rotation", "角度（度）", fmt((item.rotation || 0) * 180 / Math.PI)) : "") +
-      (list.length === 1 && roundEdge(item) ? input("radius", "半径", item.r) : "");
-    sheet(`图元属性 · ${list.length} 个`, form, data => {
-      const updates = new Map();
-      for (const e of list) {
-        const next = {...e, layer: data.get("layer") || e.layer};
-        if (text) {
-          next.text = data.get("text"); next.height = positive(Number(data.get("height")), "字高");
-          next.rotation = Number(data.get("rotation")) * Math.PI / 180;
+    const item=list[0], single=list.length===1, text=single && item.type==="text";
+    const mixed=list.some(e=>e.layer!==item.layer), layers=[...s.layers.keys()].filter(editable);
+    const options=layers.map(name=>`<option value="${esc(name)}" ${name===item.layer&&!mixed?"selected":""}>${esc(name)}</option>`).join("");
+    const color=item.color || layerOf(item)?.color || "#2054ed";
+    const poly=list.every(e=>e.type==="polyline"), width=item.constantWidth||0;
+    const explicit=poly && list.every(e=>(e.constantWidth||0)===width && !e.startWidths?.some(Boolean) && !e.endWidths?.some(Boolean));
+    let form=`<label>图层<select name="layer">${mixed?'<option value="" selected>保留原图层</option>':""}${options}</select></label>` +
+      `<div class="kd-pair"><label>颜色来源<select name="ink"><option value="keep">保留原色</option><option value="layer">随图层</option><option value="custom">指定颜色</option></select></label>` +
+      `<label>对象颜色<input type="color" name="color" value="${esc(color)}"></label></div>`;
+    if (poly) {
+      form+=`<label>多段线常宽（图纸单位）<input name="width" type="number" min="0" step="any" placeholder="保留原宽度" value="${explicit?width:""}"></label>`;
+      if (!explicit) form+="<p>输入常宽会代替每段的起止宽度。留空保留原值。</p>";
+    }
+    const pos=single && ["line","point","text","circle","arc","ellipse"].includes(item.type);
+    if (pos) item.points.forEach(([x,y],i)=>{
+      const label=item.type==="line"?(i?"终点":"起点"):roundEdge(item)?"圆心":item.type==="ellipse"?(i?"长轴端点":"中心"):"位置";
+      form+=`<div class="kd-pair">${input("x"+i,label+" X",x)}${input("y"+i,label+" Y",y)}</div>`;
+    });
+    if(text) form+=input("text","文字内容",item.text,false)+input("height","字高",item.height||2.5)+input("rotation","角度（度）",(item.rotation||0)*180/Math.PI);
+    if(single && roundEdge(item)) form+=input("radius","半径",item.r);
+    if(single && item.type==="arc") form+=`<div class="kd-pair">${input("start","起角（度）",item.start*180/Math.PI)}${input("end","终角（度）",item.end*180/Math.PI)}</div>`;
+    if(single && item.type==="ellipse") form+=input("ratio","短长轴比",item.ratio);
+    if(single && ["line","polyline","arc","circle","ellipse"].includes(item.type) && global.KantuMeasurements) {
+      const m=global.KantuMeasurements.measures(item), k=s.ratio;
+      form+=`<p>${m.approximate?"采样近似 · ":""}长度 ${(m.length*k).toFixed(s.precision)} ${esc(s.doc.unit)}${m.closed?` · 面积 ${(m.area*k*k).toFixed(s.precision)} ${esc(s.doc.unit)}²`:""}</p>`;
+    }
+    sheet(`图元属性 · ${list.length} 个`,form,data=>{
+      const updates=new Map(), number=key=>{
+        const v=Number(data.get(key));if(!Number.isFinite(v)) throw Error("请输入有效数值");return v;
+      };
+      for(const e of list) {
+        const next={...e,layer:data.get("layer") || e.layer};
+        if(!editable(next.layer) || !editable(e.layer) || e.hidden) throw Error("源或目标图层已锁定或隐藏");
+        if(data.get("ink")==="custom") next.color=data.get("color");
+        if(data.get("ink")==="layer") delete next.color;
+        if(poly && data.get("width")!=="") {
+          next.constantWidth=number("width"); if (next.constantWidth<0) throw Error("宽度不能为负数");
+          delete next.startWidths; delete next.endWidths;
         }
-        if (data.has("radius")) next.r = positive(Number(data.get("radius")), "半径");
-        updates.set(e.id, next);
+        if(pos) {
+          next.points=e.points.map((p,i)=>[number("x"+i),number("y"+i)]);
+          if(next.points.length===2) positive(dist(...next.points),"两点距离");
+        }
+        if(text) {
+          next.text=data.get("text"); next.height=positive(number("height"),"字高");
+          next.rotation=number("rotation")*Math.PI/180;
+        }
+        if(data.has("radius")) next.r=positive(number("radius"),"半径");
+        if(data.has("start")) {
+          next.start=wrap(number("start")*Math.PI/180);next.end=wrap(number("end")*Math.PI/180);
+          if(Math.abs(next.start-next.end)<EPS) throw Error("起角与终角不能重合");
+        }
+        if(data.has("ratio")) { next.ratio=positive(number("ratio"),"短长轴比");if(next.ratio>1) throw Error("短长轴比不能大于 1"); }
+        updates.set(e.id,next);
       }
       revise(updates);
-    }, "应用");
+    },"应用");
+    $('.kd-content [name="color"]').oninput=()=>{ $('.kd-content [name="ink"]').value="custom"; };
   }
   function layers() {
     const counts = new Map();
@@ -929,7 +1167,7 @@
       const btn = (key, title, content, attrs = "") => button(key, title + " " + name, content, `data-index="${index}" ${attrs}`);
       return `<div class="kd-layer">
         ${btn("layer", "设为当前层", `<b>${esc(name)}</b><small>${counts.get(name) || 0} 个</small>`, toggle(s.layer === name))}
-        ${btn("visible", visible ? "隐藏图层" : "显示图层", visible ? "显示" : "隐藏", toggle(visible))}
+        ${btn("visible", l.frozen?"解冻图层":visible ? "隐藏图层" : "显示图层", l.frozen?"冻结":visible ? "显示" : "隐藏", toggle(visible))}
         ${btn("lock", l.locked ? "解锁" : "锁定", l.locked ? "已锁" : "锁定", toggle(l.locked))}
         ${btn("isolate", isolated ? "退出隔离" : "隔离", isolated ? "恢复" : "隔离", toggle(isolated))}
         ${btn("drop", "删除图层", "删除", (name === "0" || counts.get(name)) ? "disabled" : "")}
@@ -942,6 +1180,7 @@
   }
   function layerAction(key, i) {
     const list = s.doc.layers.slice(), l = list[i];
+    if (l.frozen && (key==="isolate" || key==="layer")) throw Error("请先解冻图层");
     if (key === "isolate") {
       s.isolate = s.isolate === l.name ? null : l.name; refresh(); resetCommand();
     } else if (key === "layer") {
@@ -952,7 +1191,7 @@
       if (key === "drop") {
         if (l.name === "0" || s.doc.entities.some(e => e.layer === l.name)) throw Error("仅能删除非默认空图层");
         list.splice(i, 1);
-      } else if (key === "visible") list[i] = {...l, visible: !shown(l.name)};
+      } else if (key === "visible") list[i] = l.frozen?{...l,frozen:false}:{...l, visible: !shown(l.name)};
       else if (key === "lock") list[i] = {...l, locked: !l.locked};
       commit({layers: list, isolate: key === "visible" ? null : s.isolate});
     }
@@ -963,32 +1202,83 @@
       const name = data.get("name").trim();
       if (!name || name.length > 255 || /[<>/\\":;?*|=,`\x00-\x1f]/.test(name)) throw Error("请输入有效的 DXF 图层名");
       if ([...s.layers.keys()].some(n => n.toLowerCase() === name.toLowerCase())) throw Error("图层名已存在");
-      commit({layers: [...s.doc.layers, {...emptyLayer(name), color: data.get("color")}], layer: name, isolate: null});
+      commit({layers: [...s.doc.layers, {...emptyLayer(name), color: data.get("color"), userCreated:true}], layer: name, isolate: null});
     }, "新建并设为当前层");
   }
 
   function measurementSettings() {
     const options = Array.from({length: 9}, (_, i) => `<option value="${i}" ${s.precision === i ? "selected" : ""}>${i} 位</option>`).join("");
-    sheet("比例与精度", input("ratio", "1 图纸单位对应的实际长度", s.ratio) +
+    const choices=[1,2,5,10,20,25,50,100,200,500,1000];
+    const presets=`<label>常用比例<select name="preset"><option value="">自定义</option>${choices.map(n=>`<option value="${n}">1 ∶ ${n}</option>`).join("")}</select></label>`;
+    sheet("比例与精度", presets+input("ratio", "1 图纸单位对应的实际长度", s.ratio) +
       `<label>显示小数位<select name="precision">${options}</select></label><p>仅影响新测量和标注。面积按比例的平方计算。</p>`, data => {
-      s.ratio = positive(Number(data.get("ratio")), "比例"); s.precision = Number(data.get("precision"));
+      measurementOptions({ratio:Number(data.get("ratio")),precision:Number(data.get("precision"))});
       notify("新测量比例 1 ∶ " + fmt(s.ratio) + "，保留 " + s.precision + " 位小数");
     }, "应用");
+    const preset=$('.kd-content [name="preset"]'), ratio=$('.kd-content [name="ratio"]');
+    preset.onchange=()=>{if(preset.value)ratio.value=preset.value;};ratio.oninput=()=>{preset.value="";};
   }
-  function record(type, p, raw = measure(type, p), height) {
+  function record(type, p, raw = measure(type, p), height, source) {
     const {ratio, precision, layout} = s, angle = type === "angle", area = type === "area" || type === "contour", side = type === "sideArea";
     const unit = angle ? "°" : (s.doc.unit || "单位") + (area || side ? "²" : "");
     const value = angle ? raw : raw * ratio * (area ? ratio : side ? height : 1);
     if (!Number.isFinite(value)) throw Error("数值超出测量范围，请检查比例");
     const m = {type, label: tools[type], points: p, layout, ratio, precision, value, drawingValue: raw, unit};
     if (side) m.height = height;
-    s.records.push(m); resetCommand(); s.measurement = m; update();
+    if (M) {
+      Object.assign(m,{id:M.token(),created:Date.now(),reviews:[]});
+      if(source) {m.source=M.geometryKey(source); m.approximate=M.measures(source).approximate;}
+      if(p.length>50000) throw Error("单条记录最多保留 50000 个取点，请分段测量");
+    }
+    persist([...currentRecords(),m]); resetCommand(); s.measurement = m; update();
+  }
+  function editMeasurement(index) {
+    const m=currentRecords()[index]; if(!m) throw Error("记录不存在");
+    const canChange=!m.source && !["pointLine","fixed"].includes(m.type);
+    const points=canChange?`<label>调整第几个取点<input type="number" name="point" value="1" min="1" max="${m.points.length}" step="1"></label>`:
+      "<p>该测量由源图元、垂足或定距约束确定。请重新拾取对象进行复测。</p>";
+    sheet("编辑测量记录",input("title","结果名称",m.label,false)+points,data=>{
+      const title=data.get("title").trim(); if(!title || title.length>80) throw Error("名称限 1 至 80 个字符");
+      if(title!==m.label) {
+        const updated={...m,id:M.token(),label:title,created:Date.now()};
+        persist(s.records.map(row=>row===m?updated:row));
+        if(s.measurement===m)s.measurement=updated; update();
+      }
+    },"保存名称",button("removeMeasure","删除记录","删除记录",`data-row="${index}"`)+
+      (canChange?button("changePoint","重新取点","重新取点",`data-row="${index}"`):"")+
+      (canChange&&m.type==="area"?button("insertBoundary","在所选点后插入","插入顶点",`data-row="${index}"`)+
+        button("deleteBoundary","删除指定顶点","删除顶点",`data-row="${index}"`):""));
+  }
+  function adjustMeasurement(p) {
+    const {record:m,index,action}=s.adjustment, points=m.points.slice();
+    if(action==="insertBoundary")points.splice(index+1,0,p);else points[index]=p;
+    updatePoints(m,points);
+  }
+  function updatePoints(m,points){
+    if(!currentRecords().includes(m))throw Error("记录已变更，请重新选择");
+    if(m.type==="area"){
+      if(points.length<3)throw Error("至少保留三个顶点");
+      if(points.some((v,i)=>dist(v,points[(i+1)%points.length])<1e-9))throw Error("相邻取点重合，请重新取点");
+    }
+    let raw;
+    if(["area","distance","angle"].includes(m.type)) raw=measure(m.type,points);
+    else raw=points.slice(1).reduce((sum,q,i)=>sum+dist(q,points[i]),0);
+    positive(raw,"测量结果");
+    const next={...m,id:M.token(),points,drawingValue:raw,reviews:[],created:Date.now()};next.value=M.computed(next);
+    if(!Number.isFinite(next.value)) throw Error("测量值超出范围");
+    persist(currentRecords().map(row=>row===m?next:row));resetCommand();s.measurement=next;s.adjustment=null;update();
+  }
+  function areaInfo(m){
+    if(m.type!=="area"||m.source)return "";
+    const p=m.points,perimeter=p.reduce((sum,v,i)=>sum+dist(v,p[(i+1)%p.length]),0)*m.ratio;
+    return ` · ${p.length} 个顶点 · 周长 ${perimeter.toFixed(m.precision)} ${esc(m.unit.replace("²",""))}`;
   }
   function records() {
-    const list = s.records.map((m, i) => button("recall", m.label + " " + precisionText(m),
-      `<b>${i + 1} · ${m.label}　${esc(precisionText(m))}</b><small>${esc(m.layout === "Model" ? "模型" : m.layout)} · 1 ∶ ${fmt(m.ratio)}${m.height ? " · 高 " + fmt(m.height) : ""}</small>`,
-      `class="kd-record" data-record="${i}"`)).reverse();
-    sheet("测量记录", list.join("") || "<p>还没有记录。完成测量后可在此查看和定位。</p>", null, "", button("settings", "比例与精度"));
+    const list = currentRecords().map((m, i) => button("recall", m.label + " " + precisionText(m),
+      `<b>${i + 1} · ${esc(m.label)}　${esc(precisionText(m))}</b><small>${esc(m.layout === "Model" ? "模型" : m.layout)} · 1 ∶ ${fmt(m.ratio)}${areaInfo(m)}${m.height ? " · 高 " + fmt(m.height) : ""}</small>`,
+      `class="kd-record" data-record="${i}"`)).map((row,i)=>`<div class="kd-log">${row}${M?button("editMeasure","编辑记录 "+(i+1),"编辑",`data-row="${i}"`):""}</div>`).reverse();
+    const more=M && global.KantuUI ? button("reviewMeasurements","复核与交换") : "";
+    sheet("测量记录", list.join("") || "<p>当前版本暂无记录。编辑后的图纸按新指纹单独保存，撤销可回到原版本。</p>", null, "", more+button("settings", "比例与精度")+(list.length?button("clearMeasures","清空本图记录"):""));
   }
   function recall(i) {
     const m = s.records[i];
@@ -1032,17 +1322,22 @@
         addEntities([copy]);
       }); return;
     }
-    const measuring = ["radius", "diameter", "arcLength"].includes(op);
+    const measuring = ["radius", "diameter", "arcLength", "curveLength"].includes(op);
     const cutting = op === "trim" || op === "extend";
     const e = pickObject(p, measuring || (!first && cutting), first?.id);
     if (!e) throw Error("未选中，请靠近目标图元或检查图层锁定状态");
     if (measuring) {
+      if (op === "curveLength") {
+        if(!M || !["line","arc","circle","polyline","ellipse"].includes(e.type)) throw Error("请选择线段或曲线");
+        const metrics=M.measures(e), path=roundEdge(e) ? global.KantuDxf.sample(e) : outline(e);
+        record(op,path,metrics.length,undefined,e);return;
+      }
       if (!roundEdge(e)) throw Error("请点选圆或圆弧");
       const c = e.points[0], q = nearPath(p, shape(e)).p;
       if (op === "arcLength") {
         const t = e.start || 0, span = e.type === "arc" ? ccw(t, e.end) : TAU;
-        record(op, Array.from({length: 81}, (_, i) => at(e, t + i * span / 80)), span * e.r);
-      } else record(op, [op === "radius" ? c : sub(mul(c, 2), q), q]);
+        record(op, Array.from({length: 81}, (_, i) => at(e, t + i * span / 80)), span * e.r,undefined,e);
+      } else record(op, [op === "radius" ? c : sub(mul(c, 2), q), q], op === "radius" ? e.r : 2*e.r,undefined,e);
       return;
     }
     if (!first) {
@@ -1068,25 +1363,85 @@
       if (pickObject(p, true)) notify("该图层已锁定，可在图层面板解锁");
     } else {
       const remove = s.selected.has(e.id);
-      for (const item of e.measurementId ? s.items : [s.byId.get(e.id)]) {
-        if (item.e.measurementId !== e.measurementId || !editable(item.e.layer)) continue;
+      for (const item of e.measurementId || e.fillGroup ? s.items : [s.byId.get(e.id)]) {
+        if (item.e.measurementId !== e.measurementId || item.e.fillGroup !== e.fillGroup || !editable(item.e.layer)) continue;
         if (remove) s.selected.delete(item.e.id); else s.selected.add(item.e.id);
       }
     }
     s.measurement = null; update();
   }
+  function solids(e,color) {
+    const metrics=M.measures(e);
+    if(!metrics.closed || !metrics.area) throw Error("请选择有效的闭合轮廓");
+    const path=e.type==="circle"?global.KantuDxf.sample(e):outline(e);
+    const p=path.filter((q,i)=>!i||dist(q,path[i-1])>EPS);
+    if(dist(p[0],p.at(-1))<EPS)p.pop();
+    if(p.length>600)throw Error("轮廓超过 600 个顶点，请简化后填充");
+    measure("area",p);
+    const orient=(a,b,c)=>cross(sub(b,a),sub(c,a));
+    if(p.reduce((n,q,i)=>n+orient(p[0],q,p[(i+1)%p.length]),0)<0)p.reverse();
+    const result=[],id=fresh();
+    while(p.length>=3) {
+      const i=p.findIndex((b,j)=>{
+        const a=p[(j+p.length-1)%p.length],c=p[(j+1)%p.length];
+        return orient(a,b,c)>EPS && !p.some(q=>q!==a&&q!==b&&q!==c && orient(a,b,q)>=-EPS&&orient(b,c,q)>=-EPS&&orient(c,a,q)>=-EPS);
+      });
+      if(i<0)throw Error("轮廓退化或自交，未填充");
+      result.push({type:"polyline",filled:true,closed:true,fillGroup:id,color,points:[p[(i+p.length-1)%p.length],p[i],p[(i+1)%p.length]]});
+      p.splice(i,1);
+    }
+    return result;
+  }
+  function editAt(p) {
+    const {op,reference:first}=s;
+    if(op==="grip" && first) {
+      const points=first.points.slice();points[s.grip]=p;
+      for(let i=1;i<points.length;i++)positive(dist(points[i-1],points[i]),"边长");
+      if(first.closed)positive(dist(points.at(-1),points[0]),"闭合边长");
+      const next={...first,points};if(next.vertices)next.vertices=points;
+      revise(new Map([[first.id,next]]));return;
+    }
+    const e=pickObject(p,op==="brush" && !first,first?.id);
+    if(!e)throw Error("请点选可用对象，锁定或隐藏对象不能修改");
+    if(op==="brush") {
+      if(!first) {s.reference=e;update();return;}
+      const next={...e,layer:first.layer};
+      if(!editable(next.layer)) throw Error("来源图层已锁定，不能作为目标图层");
+      if(first.color)next.color=first.color;else delete next.color;
+      if(e.type==="text" && first.type==="text")next.height=first.height;
+      if(e.type==="polyline" && first.type==="polyline") {
+        next.constantWidth=first.constantWidth||0;delete next.startWidths;delete next.endWidths;
+      }
+      revise(new Map([[e.id,next]]));return;
+    }
+    if(op==="grip") {
+      if(!["line","point","polyline","text"].includes(e.type) || e.spline || e.bulges?.some(Boolean)) throw Error("请选择点、文字、直线或直边多段线顶点");
+      let best=0;for(let i=1;i<e.points.length;i++)if(dist(p,e.points[i])<dist(p,e.points[best]))best=i;
+      if(dist(p,e.points[best])*s.scale>18)throw Error("请靠近顶点");
+      s.reference=e;s.grip=best;s.points=[e.points[best]];update();return;
+    }
+    if(op==="divide") {
+      currentLayer();sheet("定数等分",input("count","等分数（2 至 1000）",4)+"<p>按沿线长度添加等分点，保留原图元。</p>",data=>{
+        addEntities(M.divide(e,Number(data.get("count"))).map(q=>({type:"point",points:[q]})));
+      },"添加等分点");return;
+    }
+    currentLayer();sheet("颜色填充",'<label>填充颜色<input type="color" name="color" value="#7da9ff"></label><p>按单个闭合边界生成实心三角形，弧边按采样轮廓填充，不扣孔。</p>',data=>{
+      addEntities(solids(e,data.get("color")));
+    },"填充");
+  }
   function place(p) {
+    if(s.op==="adjust") {adjustMeasurement(p);return;}
+    if(["divide","grip","brush","fill"].includes(s.op)) {editAt(p);return;}
     const {op, points} = s;
     if (op === "select" || (changes.includes(op) && !s.selected.size)) { selectAt(p); return; }
     if (op === "contour") {
-      const e = pickObject(p, true);
-      if (e?.type === "circle") {
-        record(op, Array.from({length: 81}, (_, i) => at(e, TAU * i / 80)), Math.PI * e.r * e.r);
-      } else if (e?.type === "polyline" && (e.closed || dist(e.points[0], e.points[e.points.length - 1]) < EPS)) {
-        const path = outline(e).slice(0, -1);
-        record(op, path, measure("area", path));
-      } else throw Error("请点选圆或闭合多段线");
-      return;
+      const e=pickObject(p,true);
+      if(!e || !["circle","ellipse","polyline"].includes(e.type)) throw Error("请点选圆、椭圆或闭合多段线");
+      const path=e.type==="circle" ? Array.from({length:81},(_,i)=>at(e,TAU*i/80)) : outline(e);
+      const metrics=M?.measures(e);
+      if(metrics && !metrics.closed) throw Error("开放曲线没有闭合面积");
+      const area=metrics?.area ?? (e.type==="circle"?Math.PI*e.r*e.r:measure("area",path.slice(0,-1)));
+      record(op,path,positive(area,"面积"),undefined,e);return;
     }
     if (op === "pointLine" && points.length) {
       const e = pickObject(p, true);
@@ -1127,6 +1482,9 @@
     if (op === "distance" || op === "angle") { record(op, all); return; }
     const list = created(op, all);
     if (op === "dim") {
+      const linked=global.KantuDimensions?.endpointDimension?.(s.items.map(i=>i.e),all[0],all[1],all[2],14/s.scale,s.ratio,s.precision);
+      if(linked) {addEntities(linked);notify("已关联源线段");return;}
+      notify("未匹配唯一源线段，已创建静态尺寸");
       const id = fresh();
       for (const e of list) {
         e.measurementId = id;
@@ -1140,6 +1498,12 @@
       s.selected = new Set(s.items.filter(i => editable(i.e.layer)).map(i => i.e.id)); resetCommand();
     } else if (key === "clear") { s.selected.clear(); resetCommand(); }
     else if (key === "props") properties();
+    else if (key === "paper") paperSettings();
+    else if (key === "polar" || key === "track") {
+      s[key]=!s[key]; if(key==="polar" && s.polar)s.ortho=false;update();
+      notify(tools[key]+(s[key]?(key==="polar"?"已开 · 45° 步进":"已开 · 对齐端点坐标"):"已关闭"));
+    }
+    else if (key === "regen") regenerate();
     else if (key === "delete") {
       if (!s.selected.size) throw Error("请先选择要删除的图元");
       revise(new Map([...s.selected].map(id => [id, null])));
@@ -1177,6 +1541,7 @@
   function back() {
     if (!s) return false;
     if (!$(".kd-shade").hidden) dismiss();
+    else if (s.text?.cancel() || s.aids?.cancel()) return true;
     else if (s.op !== "select" || s.measurement) resetCommand();
     else if (s.revision !== s.saved) {
       sheet("有未保存的修改", "<p>另存为 DXF 后退出，或关闭面板继续编辑。</p>", () => save(true), "另存并退出", button("discard", "放弃修改"));
@@ -1185,6 +1550,8 @@
   }
   function command(el) {
     const key = el.dataset.kd;
+    if(key!=="back")s.text?.cancel();
+    if(!["undo","redo","fit","snap","ortho","back"].includes(key))s.aids?.cancel();
     if (key in groups) { s.tab = key; resetCommand(); }
     else if (key in tools) choose(key);
     else if (key === "back") back();
@@ -1203,12 +1570,34 @@
       layerAction("layer", s.doc.layers.findIndex(l => l.name === name));
     } else if (el.dataset.index != null) layerAction(key, Number(el.dataset.index));
     else if (key === "recall") recall(Number(el.dataset.record));
+    else if (key === "reviewMeasurements") {dismiss();reviewMeasurements();}
+    else if (key === "editMeasure") editMeasurement(+el.dataset.row);
+    else if (key === "removeMeasure") {
+      const row=+el.dataset.row;sheet("删除测量记录","<p>从本机移除该条记录和复核意见，不改变图纸。</p>",()=>{
+        persist(currentRecords().filter((_,i)=>i!==row));resetCommand();
+      },"确认删除");
+    } else if(key==="clearMeasures") {
+      const active=currentRecords();
+      sheet("清空本图测量",`<p>清空此版本的 ${active.length} 条测量及复核意见，图元和其他版本保持不变。</p>`,()=>{
+        if(currentRecords()!==active)throw Error("记录已变更，请重新选择");
+        persist([]);s.measurement=null;resetCommand();update();
+      },"确认清空本图");
+    } else if(["changePoint","insertBoundary","deleteBoundary"].includes(key)) {
+      const m=currentRecords()[+el.dataset.row], index=Number($('[name="point"]').value)-1;
+      if(!Number.isInteger(index)||!m.points[index]) throw Error("请指定有效的取点序号");
+      if(!setView({layout:m.layout})) throw Error("找不到记录所属布局");
+      if(key!=="changePoint"&&(m.source||m.type!=="area"))throw Error("仅支持自由面积边界");
+      if(key==="deleteBoundary"){
+        const pts=m.points.slice();pts.splice(index,1);updatePoints(m,pts);dismiss();return;
+      }
+      dismiss();resetCommand("adjust");s.adjustment={record:m,index,action:key};s.measurement=m;update();
+    }
     else if (key === "coord") coordinates();
     else if (key === "enterRadius") enterNumber("circle", r => addEntities([{type: "circle", points: [s.points[0]], r}]));
     else if (key === "finish" || key === "closePath") finish(key === "closePath");
     else if (key === "cancel") resetCommand();
     else if (key === "removePoint") { s.points.pop(); s.reference = s.referencePoint = s.hover = null; update(); }
-    else if (key === "snap" || key === "ortho") { s[key] = !s[key]; update(); }
+    else if (key === "snap" || key === "ortho") { s[key] = !s[key]; if(s.ortho)s.polar=false;update(); }
     else if (key === "fit") fit();
   }
   let bindings = {l: "line", c: "circle", p: "polyline", m: "move", d: "distance"};
@@ -1250,17 +1639,50 @@
     else return;
     ev.preventDefault(); ev.stopPropagation();
   }
+  const sessions=new WeakMap();
+  const isDirty=()=>!!s && s.revision!==s.saved;
+  function suspend() {
+    if(!s)return null;
+    const token=Object.freeze({});sessions.set(token,s);
+    cancelAnimationFrame(s.frame); s.frame=0; clearTimeout(s.noticeTimer);
+    $(".kd-notice").hidden=true;s.hover=null;
+    global.KantuDimensions?.clearFlags?.(); s.aids?.dispose(); s.aids=null;
+    s.text?.dispose();s.text=null;
+    s.gestureEvents?.abort();s.observer?.disconnect();s.themeObserver?.disconnect();
+    global.removeEventListener("resize",resize);document.removeEventListener("keydown",keyboard,true);
+    s.root.remove();s=null;return token;
+  }
+  function mountSession() {
+    const {root,canvas}=s;
+    const host={root,canvas,getView,setView,getDocument,world,screen,notify,shown,editable,regenerate,
+      render,addEntities,offset,focus,measurementOptions,current:()=>s.layer,reset:()=>resetCommand(),pick:p=>pickObject(p),
+      snap:p=>s.snap?snapPoint(p,s.items,12/s.scale).p:p,
+      restoreLayers:(doc,layer)=>commit({doc,layer,isolate:null}),
+      changeLayers:(doc,from,to)=>commit({doc:from?prepare(doc):doc,layer:s.layer===from?to:s.layer,isolate:s.isolate===from?to:s.isolate})};
+    document.body.append(root);s.text=global.KantuDrawingText?.connect(host);
+    refresh();update();resize();gestures(canvas);
+    s.aids=global.KantuDrawingAids?.connect(host);s.text?.diagnose();
+    if (global.ResizeObserver) { s.observer = new ResizeObserver(resize); s.observer.observe(canvas); }
+    if (global.MutationObserver) {
+      s.themeObserver = new MutationObserver(render);
+      for (const target of [document.documentElement, document.body]) s.themeObserver.observe(target, {attributes: true});
+    }
+    global.addEventListener("resize", resize); document.addEventListener("keydown", keyboard, true);
+    canvas.focus({preventScroll: true});
+  }
+  function resume(session) {
+    if(!sessions.has(session)) return false;
+    if(s) throw Error("请先挂起当前图纸");
+    s=sessions.get(session);sessions.delete(session);mountSession();return true;
+  }
   function close() {
-    if (!s) return false;
-    cancelAnimationFrame(s.frame); clearTimeout(s.noticeTimer);
-    s.observer?.disconnect(); s.themeObserver?.disconnect();
-    global.removeEventListener("resize", resize); document.removeEventListener("keydown", keyboard, true);
-    const prev = s.previousFocus; s.root.remove(); s = null;
-    prev?.focus?.({preventScroll: true}); return true;
+    if(!s)return false;
+    const prev=s.previousFocus;suspend();prev?.focus?.({preventScroll:true});
+    global.KantuTabs?.afterClose?.();return true;
   }
   function open(doc, name = "未命名.dxf") {
     const model = prepare(doc);
-    if (s) close();
+    if (s) { global.KantuTabs?.beforeOpen?.(); if(s) suspend(); }
     const root = document.createElement("section");
     root.className = "kd-editor"; root.setAttribute("data-kantu-surface", "drawing");
     root.setAttribute("aria-label", "二维绘图编辑器"); root.innerHTML = markup();
@@ -1270,8 +1692,7 @@
       layer: "0", layout, isolate: null, previousFocus: document.activeElement, cache: new WeakMap(),
       selected: new Set(), op: "select", tab: "draw", points: [], snap: true, ortho: false,
       center: [0, 0], scale: 1, serial: 0, revision: 0, saved: 0, undo: [], redo: [], frame: 0,
-      records: [], ratio: 1, precision: 2, last: {}};
-    document.body.append(root); refresh(); update(); resize(); fit(); gestures(canvas);
+      records: [], ratio: 1, precision: 2, last: {}, paper: "auto", showWidths: true, recordCache: new Map()};
     root.addEventListener("click", ev => {
       const el = ev.target.closest("button[data-kd]");
       if (el) act(() => command(el));
@@ -1290,13 +1711,7 @@
         if (s && s.submit === action) dismiss();
       });
     });
-    if (global.ResizeObserver) { s.observer = new ResizeObserver(resize); s.observer.observe(canvas); }
-    if (global.MutationObserver) {
-      s.themeObserver = new MutationObserver(render);
-      for (const target of [document.documentElement, document.body]) s.themeObserver.observe(target, {attributes: true});
-    }
-    global.addEventListener("resize", resize); document.addEventListener("keydown", keyboard, true);
-    canvas.focus({preventScroll: true});
+    mountSession();fit();
     if (model.warnings?.length) notify(String(model.warnings[0]));
     return model;
   }
@@ -1309,7 +1724,10 @@
     }
     return {ratio:s.ratio, precision:s.precision, unit:s.doc.unit || ""};
   }
-  global.KantuDrawing = {open, back, close, measurementOptions, getDocument, getSelection, replaceDocument, addEntities, fit, focus, getView, setView, getMeasurements};
+  global.KantuDrawing = {open, back, close, measurementOptions, getDocument, getSelection, replaceDocument, addEntities, fit, focus, getView, setView, getMeasurements,
+    getFingerprint, exportMeasurements, importMeasurements, addReview, regenerate, suspend, resume, isDirty,
+    getVisibleLayers:()=>s?[...s.layers.keys()].filter(shown):[]};
+  if (M) global.KantuStudio?.register?.("measurement-review","测量复核与交换","按图纸指纹保存测量、复核意见及跨端交换",reviewMeasurements,"more");
   // 非浏览器环境可独立验证计算，不创建 DOM。
   if (!global.document) global.KantuDrawing.geometry = {
     arcThrough, at, ccw, inSweep, shape, nearPath, snapPoint, intersections, transform, offset, cut, corner, measure, dimension, created

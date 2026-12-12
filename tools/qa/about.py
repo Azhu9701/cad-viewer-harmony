@@ -1,11 +1,12 @@
 """Exercise the real embedded viewing page offline. No links or real payment images are opened."""
-import argparse
+import argparse, json
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 VIEWER = ROOT / "entry/src/main/resources/rawfile/viewer"
+VERSION=json.loads((ROOT/"AppScope/app.json5").read_text())["app"]["versionName"]
 PROFILE = "https://github.com/Azhu9701"
 REPOS = {
     "github": "https://github.com/Azhu9701/cad-viewer-harmony",
@@ -41,10 +42,10 @@ def check(browser, width, height, theme, large, out):
     page.add_init_script("""
       window.aboutLog = [];
       window.Harmony = {
-        aboutVisible(b) { aboutLog.push(b);return "0.1.50"; },
+        aboutVisible(b) { aboutLog.push(b);return __ABOUT_VERSION__; },
         aboutAction(id,action) { aboutLog.push([id, action]); }
       };
-    """)
+    """.replace("__ABOUT_VERSION__",json.dumps(VERSION)))
     label = f"{width}-{theme}-{130 if large else 100}"
     def frame(i):
         page.wait_for_function("""i=>{const el=document.getElementById('ka-robot');return el.complete &&
@@ -71,7 +72,7 @@ def check(browser, width, height, theme, large, out):
         before = page.evaluate("localStorage.getItem('kantu.reading.v1')")
         assert not preloads, preloads
         page.locator("#reading-about").click()
-        assert page.locator("#ka-version").inner_text()=="v0.1.50"
+        assert page.locator("#ka-version").inner_text()=="v"+VERSION
         assert page.locator(".ka-handle").inner_text()=="Azhu9701"
         assert page.locator("#kantu-about .engineering-entry-row").count()==0
         assert page.locator(".ka-nav").bounding_box()["height"]<=76

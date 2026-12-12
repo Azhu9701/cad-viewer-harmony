@@ -17,7 +17,7 @@ def setup(browser, errors):
     p.goto("https://cadviewer.local/")
     for tag in ("studio","drawing","dimensions"):
         p.add_style_tag(path=str(STUDIO/(tag+".css")))
-    for tag in ("files","studio","dxf","drawing","dimensions"):
+    for tag in ("files","studio","dxf","measurement","drawing","dimensions"):
         p.add_script_tag(path=str(STUDIO/(tag+".js")))
     p.evaluate("""()=>{const doc=KantuDxf.create(); const pi=Math.PI;
       const raw=[{id:"L1",type:"line",points:[[12,25],[42,65]]},

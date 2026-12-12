@@ -742,7 +742,7 @@ struct Index {
       const path = this.localProject.path(id);
       const name = path.substring(path.lastIndexOf('/') + 1);
       const extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase();
-      if (['obj','glb','igs','iges','brep','kantureview'].includes(extension)) {
+      if (['obj', 'glb', 'igs', 'iges', 'brep', 'ply', 'xyz', 'off', 'coff', '3mf', 'amf', 'vtk', 'vtp', 'gltf', 'dae', '3ds', 'fbx', 'wrl', 'vrml', 'stpz', 'stepz', 'kantureview', 'bin', 'kkf', 'dwf', 'pdf', 'dwfx', 'dws', 'dwt', 'lin', 'pat', 'zip', '7z', 'rar', 'docx', 'docm', 'xlsx', 'xlsm', 'pptx', 'pptm', 'doc', 'xls', 'ppt'].includes(extension)) {
         this.studioInput(path, name); return;
       }
       const started = Date.now();
@@ -1010,17 +1010,36 @@ struct Index {
     }
   }
 
-  async pickAndConvert(): Promise<void> {
+  @StorageProp('kantuIncomingDocument') @Watch('offerIncoming') private incoming: string = '';
+  private documentReady: boolean = false;
+  private incomingTicket: number = 0;
+
+  private offerIncoming(): void {
+    if (!this.documentReady || !this.incoming) return;
+    const serial = ++this.incomingTicket;
+    const name = new fileUri.FileUri(this.incoming).name;
+    this.runJs(`window.KantuStudio?.offer(${serial},${JSON.stringify(name)})`);
+  }
+
+  private answerIncoming(id: number, allowed: boolean): void {
+    if (this.incomingTicket !== id || !this.incoming) return;
+    const uri = this.incoming;
+    AppStorage.setOrCreate<string>('kantuIncomingDocument', '');
+    ++this.incomingTicket;
+    if (allowed) this.pickAndConvert(uri);
+  }
+
+  async pickAndConvert(provided: string = ''): Promise<void> {
     if (this.pickingFile) {
       return;
     }
     this.pickingFile = true;
     try {
       const documentPicker = new picker.DocumentViewPicker(getContext(this));
-      const uris = await documentPicker.select({
+      const uris: string[] = provided ? [provided] : await documentPicker.select({
         // Assemblies need their part files, so several files can be selected.
         maxSelectNumber: 64,
-        fileSuffixFilters: ['.sldprt', '.sldasm', '.step', '.stp', '.stl', '.dxf', '.dwg', '.iges', '.igs', '.brep', '.obj', '.glb', '.kantureview', ...IMAGE_SUFFIXES],
+        fileSuffixFilters: ['.sldprt', '.sldasm', '.step', '.stp', '.stl', '.dxf', '.dwg', '.obj', '.glb', '.igs', '.iges', '.brep', '.ply', '.xyz', '.off', '.coff', '.3mf', '.amf', '.vtk', '.vtp', '.gltf', '.dae', '.3ds', '.fbx', '.wrl', '.vrml', '.stpz', '.stepz', '.kantureview', '.bin', '.kkf', '.dwf', '.pdf', '.dwfx', '.dws', '.dwt', '.lin', '.pat', '.zip', '.7z', '.rar', '.docx', '.docm', '.xlsx', '.xlsm', '.pptx', '.pptm', '.doc', '.xls', '.ppt', ...IMAGE_SUFFIXES],
         defaultFilePathUri: '',
         selectMode: picker.DocumentSelectMode.FILE
       });
@@ -1053,7 +1072,7 @@ struct Index {
       fileIo.closeSync(inputFile);
       fileIo.closeSync(outputFile);
 
-      if (['.obj','.glb','.iges','.igs','.brep','.kantureview'].includes(suffix)) {
+      if (['.obj', '.glb', '.igs', '.iges', '.brep', '.ply', '.xyz', '.off', '.coff', '.3mf', '.amf', '.vtk', '.vtp', '.gltf', '.dae', '.3ds', '.fbx', '.wrl', '.vrml', '.stpz', '.stepz', '.kantureview', '.bin', '.kkf', '.dwf', '.pdf', '.dwfx', '.dws', '.dwt', '.lin', '.pat', '.zip', '.7z', '.rar', '.docx', '.docm', '.xlsx', '.xlsm', '.pptx', '.pptm', '.doc', '.xls', '.ppt'].includes(suffix)) {
         this.studioInput(sandboxInput, name); return;
       }
       if (lower.endsWith('.dxf') || lower.endsWith('.dwg')) {
@@ -1188,6 +1207,7 @@ struct Index {
         .backgroundColor(Color.Transparent)
         .javaScriptProxy({
           object: {
+            incomingAnswer: (id: number, allowed: boolean): void => { this.answerIncoming(id, allowed); },
             studioVisible: (active: boolean): void => { this.studio.visible = active; },
             studioChunk: (id: number, action: string, value: string): string => {
               return this.studio.chunk(getContext(this) as common.UIAbilityContext, id, action, value);
@@ -1251,7 +1271,7 @@ struct Index {
             renderLocalSwDrawing: (id: number, request: number) => { this.renderRobotoSwDrawing('', request, id); }
           },
           name: 'Harmony',
-          methodList: ['studioVisible', 'studioChunk', 'studioRequest', 'aboutVisible', 'aboutAction', 'robotLibraryVisible', 'robotRead', 'robotCancel', 'robotOpenLink',
+          methodList: ['incomingAnswer', 'studioVisible', 'studioChunk', 'studioRequest', 'aboutVisible', 'aboutAction', 'robotLibraryVisible', 'robotRead', 'robotCancel', 'robotOpenLink',
             'pickFile', 'openLinkedSample', 'renderLinkedDrawing', 'openRobotoArm', 'renderRobotoDrawing',
             'renderRobotoPdf', 'renderRobotoSwDrawing', 'saveRobotoOriginal', 'openRobotoPart', 'openRobotoAssembly', 'openRobotoZipPart',
             'switchLocalProject', 'exportCad',
@@ -1259,6 +1279,7 @@ struct Index {
             'loginCaileme', 'manageCaileme', 'cailemeStatus', 'generatePreviewPlugin', 'saveGeneratedPlugin', 'generatePartDrawing', 'decodeHeif', 'reviewRead', 'reviewConfirm', 'reviewImportKnowledge', 'engineeringAsk', 'engineeringSearch', 'engineeringConfirm', 'engineeringRetry', 'engineeringCopy', 'engineeringOpen'],
           controller: this.controller
         })
+        .onPageEnd(() => { this.documentReady = true; this.offerIncoming(); })
         .onPermissionRequest((event) => {
           this.studio.audioPrompt(getContext(this) as common.UIAbilityContext, event.request);
         })

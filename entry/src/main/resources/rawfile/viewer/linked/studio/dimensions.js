@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Static, editable dimensions in model coordinates. No external geometry engine.
+// Editable dimensions with explicit source provenance, plus static DXF fallback.
 (() => {
   "use strict";
   const U=window.KantuUI, S=window.KantuStudio, F=window.KantuFiles, drawing=()=>window.KantuDrawing;
@@ -77,7 +77,7 @@
   }
   function segment(e,index=0) {
     check(e && ["line","polyline"].includes(e.type),"请先选择直线或多段线");
-    const p=e.points, a=p[index],b=p[index+1] || (e.closed?p[0]:null);
+    const p=e.vertices||e.points, a=p[index],b=p[index+1] || (e.closed?p[0]:null);
     check(valid(a) && valid(b) && norm(sub(a,b))>eps,"所选边不存在或两点重合");return [a,b];
   }
   function coordinates(e) {
@@ -86,7 +86,7 @@
       return e.type==="arc"?[["圆心",e.points[0]],["起点",pointAt(e,a)],["弧中点",pointAt(e,a+sweep(e)/2)],["终点",pointAt(e,e.end)]]:
         [["圆心",e.points[0]],...[0,90,180,270].map(n=>[n+"°",pointAt(e,n*pi/180)])];
     }
-    const pts=e.points.map((p,i)=>[e.type==="line"?(i?"终点":"起点"):e.type==="text"?"文字插入点":`第 ${i+1} 点`,p]);
+    const pts=(e.vertices||e.points).map((p,i)=>[e.type==="line"?(i?"终点":"起点"):e.type==="text"?"文字插入点":`第 ${i+1} 点`,p]);
     if (e.type==="line") pts.push(["中点",mid(...e.points)]);
     return pts;
   }
@@ -176,7 +176,9 @@
       const angle=start+span/2;
       text(add(center,dir(angle),r+h*1.05),label,angle-pi/2,true);
     }
-    return {kind,value,label,parts};
+    const linked=attach(parts,kind,entities,{precision,ratio,height:h,offset,color,style,unit:unitName,index,
+      angle:opts.angle??null,supplementary:!!opts.supplementary});
+    return {kind,value,label,parts,linked};
   }
   // One predictable layer per dimension retains the group when a DXF reader strips JS fields.
   function groupKey(e) {
@@ -209,6 +211,106 @@
     check(changed,"请先选择要管理的标注");return {...doc,entities};
   }
 
+  const metrics=()=>window.KantuMeasurements;
+  // Persist only the construction recipe on one TEXT. Geometry and source ids remain in the DXF.
+  function attach(parts,kind,entities,opts) {
+    if(!metrics() || entities.some(e=>!e.id || groupKey(e) || e.proxy || e.blockId) || opts.point) return false;
+    const refs=entities.map(e=>({id:String(e.id),key:metrics().geometryKey(e)}));
+    const data=JSON.stringify({v:1,kind,refs,opts}).replace(/[^\x20-\x7e]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
+    if(data.length>4096) return false;
+    parts.find(e=>e.type==="text").kantuDim=data;return true;
+  }
+  function recipe(group) {
+    const source=group.items.find(e=>e.kantuDim)?.kantuDim;
+    if(typeof source!=="string" || source.length>4096) return null;
+    try {
+      const link=JSON.parse(source);
+      if (link.v!==1 || group.kind!==link.kind || !Object.hasOwn(names,link.kind) || !Array.isArray(link.refs) ||
+          link.refs.length<1 || link.refs.length>2 || !link.refs.every(r=>typeof r.id==="string" && /^[a-f0-9]{64}$/.test(r.key))) return null;
+      const o=link.opts;
+      if (!o || !Number.isInteger(o.index) || o.index<0 || o.angle!=null && !Number.isFinite(o.angle) ||
+          typeof o.unit!=="string" || o.unit.length>100 || !Number.isFinite(o.ratio) || !Number.isFinite(o.height)) return null;
+      return link;
+    } catch {return null;}
+  }
+  function resolver(doc) {
+    const byId=new Map(doc.entities.map(e=>[e.id,e]));
+    let byKey;
+    return ref=>{
+      if(!metrics()) return null;
+      const candidate=byId.get(ref.id);
+      if(candidate && !groupKey(candidate) && metrics().geometryKey(candidate)===ref.key) return candidate;
+      if(!byKey) {
+        byKey=new Map();
+        for(const e of doc.entities) if(!groupKey(e) && e.points?.length) {
+          const k=metrics().geometryKey(e);
+          byKey.set(k,byKey.has(k)?null:e);
+        }
+      }
+      return byKey.get(ref.key);
+    };
+  }
+  function statusOf(g,resolve) {
+    const spec=recipe(g);
+    if(!spec) return g.items.some(e=>e.kantuDim)?"关联数据无效，需复核":"静态标注";
+    return spec.refs.every(r=>resolve(r))?"已关联":"源不唯一或已变化，需复核";
+  }
+  function reconcile(before,after) {
+    if(!metrics() || !before.entities.some(e=>e.kantuDim)) return {entities:after.entities};
+    const byId=new Map(after.entities.map(e=>[e.id,e])), layers=new Map(after.layers.map(l=>[l.name,l]));
+    const resolve=resolver(before), replacements=new Map(), warnings=new Set();let updated=0;
+    const spaces=new Set(before.entities.filter(e=>e.kantuDim).map(layout));
+    for(const space of spaces) for(const old of groups(before,space)) {
+      const spec=recipe(old); if(!spec)continue;
+      const next=old.items.map(e=>byId.get(e.id)).filter(Boolean);
+      if(!next.length) continue;
+      const origins=spec.refs.map(r=>resolve(r));
+      const sources=origins.map(e=>e&&byId.get(e.id));
+      if(sources.some(e=>!e || layout(e)!==space || groupKey(e))) {
+        warnings.add("标注源缺失或不唯一，请复核");continue;
+      }
+      const changed=sources.some((e,i)=>metrics().geometryKey(e)!==spec.refs[i].key);
+      const moved=next.length!==old.items.length || next.some((e,i)=>{
+        const prev=old.items[i];return e!==prev && (e.text!==prev.text || e.r!==prev.r || e.rotation!==prev.rotation ||
+          e.layer!==prev.layer || JSON.stringify(e.points)!==JSON.stringify(prev.points));
+      });
+      if(!changed && !moved) continue;
+      if(next.some(e=>e.hidden || e.visible===false || layers.get(e.layer)?.locked || layers.get(e.layer)?.frozen || layers.get(e.layer)?.visible===false)) {
+        warnings.add("关联标注已锁定或隐藏，保留原值，请复核");continue;
+      }
+      if(!changed || next.length!==old.items.length) {
+        for(const e of next) if(e.kantuDim) {const stale={...e};delete stale.kantuDim;replacements.set(e.id,[stale]);}
+        warnings.add("手动编辑的尺寸已转为静态标注");continue;
+      }
+      try {
+        const text=next.find(e=>e.type==="text"), opts={...spec.opts,height:text.height,color:text.color||spec.opts.color};
+        const rebuilt=build(spec.kind,sources,opts);
+        check(rebuilt.linked,"无法重建标注关系");
+        const parts=rebuilt.parts.map((e,i)=>({...e,layer:next[0].layer,measurementId:old.id,
+          id:next[i]?.type===e.type?next[i].id:"dim-"+key()}));
+        for(const e of next) replacements.set(e.id,[]);
+        replacements.set(next[0].id,parts);updated++;
+      } catch { warnings.add("几何已变化，无法自动更新的标注请重新标注"); }
+    }
+    return {entities:replacements.size?after.entities.flatMap(e=>replacements.get(e.id)||[e]):after.entities,
+      message:warnings.size?[...warnings].join("。"):(updated?`已联动更新 ${updated} 组尺寸`:"")};
+  }
+  function endpointDimension(items,a,b,position,height,ratio,precision) {
+    const matches=[];
+    for(const e of items) {
+      if(groupKey(e) || !["line","polyline"].includes(e.type) || e.spline) continue;
+      const vertices=e.vertices||e.points;
+      for(let i=0;i<vertices.length-(e.closed?0:1);i++) {
+        const u=vertices[i],v=vertices[(i+1)%vertices.length];
+        if(norm(sub(u,a))<eps && norm(sub(v,b))<eps || norm(sub(u,b))<eps && norm(sub(v,a))<eps) matches.push([e,i,u,v]);
+      }
+    }
+    if(matches.length!==1) return null;
+    const [e,index,u,v]=matches[0], offset=dot(sub(position,u),left(unit(sub(v,u))));
+    const result=build("aligned",[e],{height,offset,index,ratio,precision,style:"tick"});
+    return result.linked?result.parts:null;
+  }
+
   let flags=null;
   function clearFlags() {
     if (!flags) return false;
@@ -216,7 +318,7 @@
   }
   function textHits(doc,query,space) {
     const needle=String(query).trim().toLowerCase(); if (!needle) return [];
-    const hidden=new Set(doc.layers.filter(l=>l.visible===false).map(l=>l.name));
+    const hidden=new Set(doc.layers.filter(l=>l.visible===false || l.frozen).map(l=>l.name));
     return doc.entities.filter(e=>e.type==="text" && valid(e.points[0]) && !e.hidden && e.visible!==false && !hidden.has(e.layer) &&
       (!space || layout(e)===space) && String(e.text||"").toLowerCase().includes(needle));
   }
@@ -224,7 +326,7 @@
     clearFlags();
     const D=drawing(),doc=D.getDocument(); if (!doc) return 0;
     const wanted=new Set((Array.isArray(ids)?ids:[ids]).map(x=>String(x?.id??x)));
-    const hidden=new Set(doc.layers.filter(l=>l.visible===false).map(l=>l.name));
+    const hidden=new Set(doc.layers.filter(l=>l.visible===false || l.frozen).map(l=>l.name));
     const hits=doc.entities.filter(e=>wanted.has(String(e.id)) && e.type==="text" && valid(e.points?.[0]) && !e.hidden && e.visible!==false && !hidden.has(e.layer));
     if (!hits.length || (focus && !D.focus(hits))) return 0;
     const board=document.querySelector('[data-kantu-surface="drawing"] .kd-board'); if (!board) return 0;
@@ -307,7 +409,7 @@
       if (pts.length<=100) index=choose(controls,"标注位置",pts.map(([label],i)=>[i,label]),0);
       else {index=numeric(controls,"顶点序号（从 1 开始）",1);index.min=1;index.max=pts.length;}
     } else if (e.type==="polyline") {
-      index=numeric(controls,"边序号（从 1 开始）",1);index.min=1;index.max=e.points.length-(e.closed?0:1);
+      index=numeric(controls,"边序号（从 1 开始）",1);index.min=1;index.max=(e.vertices||e.points).length-(e.closed?0:1);
     }
     if (isRound) angle=numeric(controls,"引线方向（°）",e.type==="arc"?wrap(e.start+sweep(e)/2)*180/pi:45);
     if (dual) side=choose(controls,"夹角方向",[[0,"选中线段方向"],[1,"补角"]],0);
@@ -326,17 +428,17 @@
       catch(e) {result.textContent=e.message;result.dataset.error="true";}
     }
     controls.oninput=controls.onchange=preview;preview();
-    body.append(U.el("p",`按图纸坐标计算（${doc.unit||"无单位"}），生成可编辑的静态尺寸。几何修改后请重新标注。`),
+    body.append(U.el("p",`按图纸坐标计算（${doc.unit||"无单位"}）。可追溯的独立图元随几何编辑更新，块、代理和无来源对象生成静态标注。`),
       U.bar(U.button("添加标注",()=>{
         const opts=options(), built=build(kind,selected,opts);
         check(d.getDocument()===doc,"当前图纸已更换");d.addEntities(built.parts);
-        preferences={color:opts.color,style:opts.style,precision:opts.precision};U.closeAll();F.toast(names[kind]+" · "+built.label);
+        preferences={color:opts.color,style:opts.style,precision:opts.precision};U.closeAll();F.toast(names[kind]+" · "+built.label+(built.linked?" · 已关联":" · 未能关联，静态尺寸"));
       },true)));
   }
 
   function manager() {
     const {d,doc,space}=current(), all=groups(doc,space);
-    const {body}=U.sheet("标注管理");
+    const {body}=U.sheet("标注管理"), resolve=resolver(doc);
     if (!all.length) {body.append(U.el("p","此布局没有可管理的尺寸，先选图元并添加标注。"));return;}
     const chosen=new Set(d.getSelection().map(e=>groupKey(e)?.id).filter(Boolean));
     const controls=grid(), list=U.el("div","","kdim-list"), count=U.el("p");
@@ -352,7 +454,7 @@
         const line=U.el("label"), checkbox=U.el("input");checkbox.type="checkbox";checkbox.checked=chosen.has(g.id);
         const label=g.items.filter(e=>e.type==="text").map(e=>e.text).join(" · ");
         checkbox.onchange=()=>{ if (checkbox.checked) chosen.add(g.id); else chosen.delete(g.id);sync(); };
-        line.append(checkbox,U.el("span",(hidden(g)?"已隐藏 · ":"")+(names[g.kind]||"原有标注")+"　"+(label||g.items[0].layer)));list.append(line);
+        line.append(checkbox,U.el("span",(hidden(g)?"已隐藏 · ":"")+(names[g.kind]||"原有标注")+" · "+statusOf(g,resolve)+"　"+(label||g.items[0].layer)));list.append(line);
       }
       if (visible.length>300) list.append(U.el("p","列出前 300 组，按条件全选包含其余匹配项。"));
     }
@@ -374,7 +476,7 @@
   }
   function planCuts(doc,selected,space,onlySelected=false) {
     const layers=new Map(doc.layers.map(l=>[l.name,l]));
-    const usable=e=>layout(e)===space && !e.hidden && e.visible!==false && layers.get(e.layer)?.visible!==false && !groupKey(e) && !e.ktReviewId;
+    const usable=e=>layout(e)===space && !e.hidden && e.visible!==false && layers.get(e.layer)?.visible!==false && !layers.get(e.layer)?.frozen && !groupKey(e) && !e.ktReviewId;
     const targets=selected.filter(e=>e.type==="arc" && usable(e));
     check(targets.length,"请先在当前布局选择一段或多段圆弧");
     check(!targets.some(e=>e.blockId || e.block || e.proxy || layers.get(e.layer)?.locked),"请选择未锁定的独立圆弧，块内圆弧需先分解");
@@ -415,6 +517,6 @@
       }));
     if (!selected.length) body.append(U.bar(U.button("返回图纸选择图元",U.closeAll)));
   }
-  window.KantuDimensions={menu,build,groups,updateGroups,intersections,splitArc,planCuts,textHits,highlight,clearFlags};
+  window.KantuDimensions={menu,build,groups,updateGroups,intersections,splitArc,planCuts,textHits,highlight,clearFlags,groupKey,reconcile,endpointDimension};
   S?.register("dimensions","尺寸标注与定位","坐标与尺寸、标注样式、打断圆弧、文字红旗",menu);
 })();

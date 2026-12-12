@@ -332,8 +332,9 @@ static napi_value ConvertToLines(napi_env env, napi_callback_info info) {
   if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc != 3 ||
       !ReadDrawingArgument(env, args[0], input) || !ReadDrawingArgument(env, args[1], output) ||
       !ReadDrawingArgument(env, args[2], format) ||
-      (format != "dxf" && format != "dwg" && format != "dwg-dxf" && format != "dxf-dwg")) {
-    napi_throw_type_error(env, nullptr, "expected input path, output path and dxf, dwg, dwg-dxf or dxf-dwg");
+      (format != "dxf" && format != "dwg" && format != "dwg-dxf" && format != "dxf-dwg" &&
+       format != "dxf-dwg-r13" && format != "dxf-dwg-r14")) {
+    napi_throw_type_error(env, nullptr, "expected paths and dxf, dwg, dwg-dxf, dxf-dwg, dxf-dwg-r13 or dxf-dwg-r14");
     return nullptr;
   }
 
@@ -341,6 +342,8 @@ static napi_value ConvertToLines(napi_env env, napi_callback_info info) {
   conversion->input = std::move(input);
   conversion->output = std::move(output);
   if (format == "dxf-dwg") conversion->convert = drawing::DxfToDwg;
+  else if (format == "dxf-dwg-r13") conversion->convert = drawing::DxfToDwgR13;
+  else if (format == "dxf-dwg-r14") conversion->convert = drawing::DxfToDwgR14;
   else if (format == "dwg-dxf") conversion->convert = drawing::DwgToDxf;
   else if (format == "dwg") conversion->convert = drawing::DwgToCvm5;
   else conversion->convert = drawing::DxfToCvm5;

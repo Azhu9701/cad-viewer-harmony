@@ -44,3 +44,11 @@ await KantuFiles.save("图纸副本.dxf", D.encode(doc));
 代理提取按 [ezdxf 的代理图形格式参考](https://raw.githubusercontent.com/mozman/ezdxf/master/src/ezdxf/proxygraphic.py) 解析 92 或 160 后的 310 可见缓存，支持平面点列、多边形、圆与圆弧。无法还原专有对象参数、文字、复杂变换、网格或保证天正 T3 兼容。未知记录只在原版保存时尽量保留。
 
 测试命令为 `node --test tools/qa/dxf-io.test.mjs`。离线样本包含 R12 GBK、各档版本、10 万直线、块属性、曲线、布局、代理图形、外参绑定和异常输入。另可使用 [GDAL assorted.dxf](https://github.com/OSGeo/gdal/blob/master/autotest/ogr/data/dxf/assorted.dxf) 核对真实文件。测试覆盖内核和工具注册，未替代第三方 CAD 验证或鸿蒙真机测试。
+
+## 图元保真与跨图引用
+
+- `D.exportPlan(doc, {format:"dwg",version:"R14",layout:"Model"})` 返回 `drawing`、编码 `options` 和 `report`。`report.items` 按受影响的记录附带图元 ID、原句柄、图层、空间、处理方式与原因。一条记录可以有多项变化，变化项数与丢失的对象数量不同。原格式保留未修改记录，兼容格式会重建。
+- `D.insertBlock(doc, definition, placement)` 生成真实块定义及插入引用，返回新文档。`definition` 包含 `name,base,entities,layers`，`placement` 可传 `point,scale,rotation,layer,layout,removeIds`。重名时默认拒绝，显式 `reuse:true` 复用原定义。`D.blockDefinition(doc,name)` 获取图中可独立绘制的块内容，跨图插入按基础图元处理。
+- `D.reconnect(doc,name,source,path)` 刷新几何及保留外部路径，`D.bindCached(doc)` 将已加载的外链批量绑定为本地块，`D.imagePath(doc,handle,path)` 改写已有图片定义和共用该定义的引用，不会下载图片。
+- 带凸度的多段线保留 `vertices,bulges,constantWidth,startWidths,endWidths`，样条保留 `spline.controlPoints,knots,weights,degree`。非均匀变形后不能用圆弧表示时降为采样路径。现代 DXF 可为文字图元的 `kantuDim` 保存不超过 4096 字节的可打印 ASCII 关联数据，按 `KANTU_DIM` 的 XDATA 分段存取。
+- 代理缓存可读取部分平面矩阵、三点圆和圆弧、椭圆、点列、文字和网格线。复杂裁剪及未解释的命令记在 `proxies[].skipped`。原版未改记录继续保留专有数据，普通图元副本只含可绘制部分。

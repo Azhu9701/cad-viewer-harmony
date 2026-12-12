@@ -49,13 +49,26 @@
       valid(marks.size <= 10000, "审阅批注数量过多，请下载原件查看");
     }
     // The attachment table is deliberately ignored, including embedded media and remote paths.
-    return {source:bundle.dxf, preferred:bundle.layout, marks:[...marks.values()].filter(m => !m.hidden)};
+    return {source:bundle.dxf, preferred:bundle.layout, marks:[...marks.values()].filter(m =>
+      !m.hidden && m.visible !== false && !m.asset && !["photo","audio","video"].includes(m.kind))};
   }
 
   function drawing(bytes, review) {
     const {source, preferred, marks} = review ? readReview(bytes) : {source:bytes, marks:[]};
     const doc = window.KantuDxf.parse(source);
     const layers = new Map(doc.layers.map(layer => [layer.name, layer]));
+    const off = new Set(doc.layers.filter(l => l.frozen || l.hidden || l.visible === false)
+      .map(l => String(l.name).toUpperCase()));
+    const unreleased = new Set(doc.layers.filter(l => l.ktReview || /^KT-审阅(?:-[0-9]+)?$/i.test(l.name))
+      .map(l => String(l.name).toUpperCase()));
+    const excluded = (item, set) => set.has(String(item.layer || "0").toUpperCase()) ||
+      (Array.isArray(item.parentLayers) && item.parentLayers.some(name => set.has(String(name).toUpperCase())));
+    const hidden = item => item.hidden || item.visible === false || item.frozen || excluded(item,off);
+    // Only the outer insert applies to the whole block. Nested siblings use their own parentLayers.
+    const roots = (doc.inserts || []).filter(i => i.blockId && !i.nested);
+    const blocked = new Set(roots.filter(hidden).map(i => i.blockId));
+    const restricted = new Set(roots.filter(i => excluded(i,unreleased)).map(i => i.blockId));
+    const types = new Set(["point", "line", "polyline", "arc", "circle", "ellipse", "text"]);
     const groups = new Map();
     let count = 0;
     function add(shape, annotation) {
@@ -73,13 +86,16 @@
       }
       if (annotation) group.marks.push(shape);
       else group.entities.push({type:shape.type, points, color:shape.color || layers.get(shape.layer)?.color,
-        text:shape.text, height:shape.height, rotation:shape.rotation});
+        text:shape.text, height:shape.height, rotation:shape.rotation,
+        shareable:!shape.ktReviewId && !excluded(shape,unreleased) && !restricted.has(shape.blockId)});
     }
     valid(doc.entities.length <= 150000, "图元数量过多，请下载原件查看");
     for (const e of doc.entities) {
-      if (layers.get(e.layer)?.visible !== false && e.points?.length && e.points.every(point)) add(e, false);
+      if (hidden(e) || blocked.has(e.blockId) || !types.has(e.type) || e.asset || e.media || e.attachment ||
+          ["IMAGE","OLE2FRAME","OLEFRAME"].includes(e.sourceType)) continue;
+      if (e.points?.length && e.points.every(point)) add(e, false);
     }
-    for (const mark of marks) add(mark, true);
+    for (const mark of marks) if (!hidden(mark) && !blocked.has(mark.blockId)) add(mark, true);
     const layouts = [...groups.keys()].filter(name => groups.get(name).entities.length || groups.get(name).marks.length);
     valid(layouts.length, "图纸没有可显示的图元");
     const select = el("layout");
@@ -96,7 +112,7 @@
       }));
       notes.hidden = !group.marks.length;
       const info = [review ? "审阅包" : "DXF", `${group.entities.length} 个图元`];
-      if (review) info.push(`${group.marks.length} 条可见批注`, "附件仅显示位置");
+      if (review) info.push(`${group.marks.length} 条可见批注`, "媒体已隐藏");
       if (doc.warnings?.length) info.push("部分图元可能简化");
       showScene(group, info.join(" · "));
     };
@@ -275,6 +291,14 @@
     showScene({image}, `${type.toUpperCase()} · ${image.width} × ${image.height}`);
   }
 
+  // Keep view exchange and painting on exactly the same fitted drawing bounds.
+  function fitBounds(w, h) {
+    const width = scene.image ? scene.image.width : scene.bounds[2] - scene.bounds[0] || 1;
+    const height = scene.image ? scene.image.height : scene.bounds[3] - scene.bounds[1] || 1;
+    const pad = scene.image ? 16 : 48;
+    const scale = Math.min(Math.max(1,w-pad)/width, Math.max(1,h-pad)/height);
+    return {scale, frame:[clamp(scale*width/w, 1e-8, 1), clamp(scale*height/h, 1e-8, 1)]};
+  }
   function draw() {
     frame = 0;
     if (!scene || !canvas.clientWidth || !canvas.clientHeight) return;
@@ -284,13 +308,12 @@
     const ctx = context;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const cx = w/2 + dx, cy = h/2 + dy;
+    const cx = w/2 + dx, cy = h/2 + dy, scale = fitBounds(w,h).scale * zoom;
     if (scene.image) {
-      const img = scene.image, s = Math.min((w-16)/img.width, (h-16)/img.height)*zoom;
+      const img = scene.image, s = scale;
       ctx.drawImage(img, cx-img.width*s/2, cy-img.height*s/2, img.width*s, img.height*s);
     } else {
       const [left, bottom, right, top] = scene.bounds;
-      const scale = zoom * Math.min((w-48)/(right-left || 1), (h-48)/(top-bottom || 1));
       drawVectors(ctx, scene, cx-(left+right)*scale/2, cy+(bottom+top)*scale/2, scale);
     }
   }
@@ -362,6 +385,7 @@
     const selected = versions.find(v => v.version === Number(version));
     if (!selected) return;
     dispose();
+    window.dispatchEvent(new Event("kantu-preview-changing"));
     const state = current = {abort:new AbortController(), ticket:0};
     el("version").value = String(selected.version);
     el("history").hidden = selected.version === file.version;
@@ -392,12 +416,69 @@
     }
   }
   function mount(file, versions, request) {
-    if (file.id === documentState?.file.id && file.version === documentState.file.version) return;
+    if (file.id === documentState?.file.id && file.version === documentState.file.version &&
+        file.name === documentState.file.name) return;
     clear();
     documentState = {file, versions, request};
     el("version").replaceChildren(...versions.map(v => new Option(`预览 V${v.version}${v.version === file.version ? " · 最新" : " · 历史"}`, v.version)));
     el("version").onchange = () => select(el("version").value);
     select(file.version);
   }
-  window.KantuPreview = Object.freeze({mount, select, clear});
+  function snapshot(id, version) {
+    valid(documentState?.file.id === id && Number(el("version").value) === version &&
+      scene && !el("screen").hidden, "请先预览最新版本，再选择画面分享");
+    draw();
+    const scale = Math.min(1, 1200 / canvas.width, 1200 / canvas.height);
+    const image = document.createElement("canvas");
+    image.width = Math.max(1, Math.round(canvas.width * scale));
+    image.height = Math.max(1, Math.round(canvas.height * scale));
+    const ctx = image.getContext("2d");
+    ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--ksp-paper").trim() || "#ffffff";
+    ctx.fillRect(0,0,image.width,image.height);
+    if (scene.image) {
+      ctx.drawImage(canvas, 0, 0, image.width, image.height);
+    } else {
+      // Re-render the selected viewport. Never serialize the member markup/media overlay.
+      const entities = scene.entities.filter(e => e.shareable);
+      valid(entities.length, "当前视图没有可公开的底图图元");
+      const w = canvas.clientWidth, h = canvas.clientHeight, scale = fitBounds(w,h).scale * zoom;
+      const [left,bottom,right,top] = scene.bounds;
+      ctx.scale(image.width/w, image.height/h);
+      drawVectors(ctx, {entities, marks:[]}, w/2+dx-(left+right)*scale/2, h/2+dy+(bottom+top)*scale/2, scale);
+    }
+    const rgba = ctx.getImageData(0, 0, image.width, image.height).data;
+    return {width:image.width, height:image.height, blob:new Blob([rgba])};
+  }
+  function view() {
+    if (!scene || el("screen").hidden || !canvas.clientWidth || !canvas.clientHeight) return null;
+    return {x:clamp(dx/canvas.clientWidth, -100, 100), y:clamp(dy/canvas.clientHeight, -100, 100),
+      zoom, frame:fitBounds(canvas.clientWidth,canvas.clientHeight).frame,
+      page:Number(el("page").value) || 1, layout:el("layout").value || ""};
+  }
+  function proportions(target) {
+    const local = view();
+    if (!target.frame || !local) return [1,1];
+    return local.frame.map((size,i) => size / target.frame[i]);
+  }
+  function laser(coords, target) {
+    if (!coords) return null;
+    const ratios = proportions(target);
+    return coords.map((value,i) => (value - 0.5)*ratios[i] + 0.5);
+  }
+  async function follow(target) {
+    if (!view()) return;
+    const ticket = current;
+    for (const [id,value] of [["page", target.page], ["layout", target.layout]]) {
+      const select = el(id);
+      if (value && select.value !== String(value) && [...select.options].some(o => o.value === String(value))) {
+        select.value = String(value);
+        await select.onchange();
+        if (current !== ticket) return;
+      }
+    }
+    const [rx,ry] = proportions(target);
+    dx = target.x * canvas.clientWidth * rx; dy = target.y * canvas.clientHeight * ry;
+    zoom = target.zoom; repaint();
+  }
+  window.KantuPreview = Object.freeze({mount, select, clear, snapshot, view, follow, laser});
 })();
