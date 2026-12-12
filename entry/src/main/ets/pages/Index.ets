@@ -9,6 +9,7 @@ import { util } from '@kit.ArkTS';
 import { image } from '@kit.ImageKit';
 import { pdfService } from '@kit.PDFKit';
 import { LocalProject } from './LocalProject';
+import { AimanApi } from './AimanApi';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { cailemeAuth, bytesSha256, CAILEME_API_BASE, CAILEME_MANAGE } from './SiwnaAuth';
@@ -72,6 +73,40 @@ struct Index {
 
   private onCailemeRevision(): void { this.updateCailemeStatus(); }
   private localProject: LocalProject = new LocalProject();
+
+  private robotLibraryVisible: boolean = false;
+  private robotApi: AimanApi = new AimanApi();
+
+  onBackPress(): boolean {
+    if (!this.robotLibraryVisible) return false;
+    this.runJs('window.RobotLibrary.back()');
+    return true;
+  }
+
+  aboutToDisappear(): void {
+    this.robotApi.cancelAll();
+  }
+
+  private setRobotLibraryVisible(visible: boolean): void {
+    this.robotLibraryVisible = visible;
+    if (!visible) this.robotApi.cancelAll();
+  }
+
+  private async readRobot(requestId: number, operation: string, key: string, page: number, category: string,
+    openOnly: boolean): Promise<void> {
+    if (!this.robotLibraryVisible || !Number.isSafeInteger(requestId)) return;
+    let result = '';
+    let warning = '';
+    try {
+      result = await this.robotApi.read(operation, key, page, category, openOnly);
+    } catch (error) {
+      const message = (error as Error).message || "";
+      warning = /^(暂时无法读取|这条资料|资料格式|查询条件|无效的资料)/.test(message) ? message : '连接聚身之家失败，请检查网络后重试';
+    }
+    if (this.robotLibraryVisible) {
+      this.runJs(`window.RobotLibrary.receive(${requestId},${JSON.stringify(result)},${JSON.stringify(warning)})`);
+    }
+  }
 
   aboutToAppear(): void {
     this.startMcp();
@@ -495,11 +530,13 @@ struct Index {
     } catch (_error) { this.runJs(`EngineeringChat.notice("复制失败")`); }
   }
 
-  private async engineeringOpen(url: string): Promise<void> {
+  private async engineeringOpen(url: string, robot: boolean = false): Promise<void> {
     if (url.length > 2048 || !/^https?:\/\/[^\s]+$/i.test(url)) return;
     try {
       await (getContext(this) as common.UIAbilityContext).startAbility({ action: "ohos.want.action.viewData", uri: url, entities: ["entity.system.browsable"] });
-    } catch (_error) { this.runJs(`EngineeringChat.notice("无法打开链接")`); }
+    } catch (_error) {
+      this.runJs(robot ? 'window.RobotLibrary.linkError()' : 'EngineeringChat.notice("无法打开链接")');
+    }
   }
 
   private async runEngineeringTurn(request: number, question: string, references: string, replaceLast: boolean = false): Promise<void> {
@@ -1177,6 +1214,12 @@ struct Index {
         .backgroundColor(Color.Transparent)
         .javaScriptProxy({
           object: {
+            robotLibraryVisible: (visible: boolean) => { this.setRobotLibraryVisible(visible); },
+            robotRead: (id: number, op: string, key: string, page: number, category: string, open: boolean) => {
+              this.readRobot(id, op, key, page, category, open);
+            },
+            robotCancel: (op: string) => { this.robotApi.cancel(op); },
+            robotOpenLink: (url: string) => { this.engineeringOpen(url, true); },
             pickFile: () => {
               this.pickAndConvert();
             },
@@ -1222,7 +1265,8 @@ struct Index {
             renderLocalSwDrawing: (id: number, request: number) => { this.renderRobotoSwDrawing('', request, id); }
           },
           name: 'Harmony',
-          methodList: ['pickFile', 'openLinkedSample', 'renderLinkedDrawing', 'openRobotoArm', 'renderRobotoDrawing',
+          methodList: ['robotLibraryVisible', 'robotRead', 'robotCancel', 'robotOpenLink',
+            'pickFile', 'openLinkedSample', 'renderLinkedDrawing', 'openRobotoArm', 'renderRobotoDrawing',
             'renderRobotoPdf', 'renderRobotoSwDrawing', 'saveRobotoOriginal', 'openRobotoPart', 'openRobotoAssembly', 'openRobotoZipPart',
             'switchLocalProject', 'exportCad',
             'restoreLocalProject', 'importLocalProject', 'saveLocalOriginal', 'openLocalCad', 'renderLocalPdf', 'renderLocalSwDrawing', 'pickPreviewPlugin', 'pickPreviewSample',
