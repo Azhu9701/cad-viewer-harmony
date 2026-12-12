@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an offline Demo V2 import fixture from an existing checkout."""
+"""Build a reproducible KTProject directory and ZIP with public demos and synthetic lists."""
 import argparse
 import hashlib
 import json
@@ -9,138 +9,116 @@ from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
+REPO = Path(__file__).resolve().parents[2]
+MODEL = REPO / "tools/demo/model"
+REVIEW = REPO / "entry/src/main/resources/rawfile/viewer/assets/review"
+LINKS = (
+    "腰座", "胸架", "颈座", "头舱", "右肩轴", "右臂支座",
+    "右前臂", "右腕轴", "右手", "左肩轴", "左臂支座", "左前臂",
+    "左腕轴", "左手", "右髋轴", "右大腿", "右小腿", "右踝轴",
+    "左髋轴", "左大腿", "左小腿", "左踝轴", "右脚掌", "左脚掌",
+)
+
+
 def put(archive, path, data):
-    # Identical bytes and timestamps for every rebuild with the same zlib version.
+    # Fixed timestamps and permissions make rebuilds stable with the same zlib version.
     info = ZipInfo(path)
     info.external_attr = 0o100644 << 16
     archive.writestr(info, data, compress_type=ZIP_DEFLATED)
 
 
-def read_bom(path):
-    with ZipFile(path) as book:
-        strings = [''.join(si.itertext()) for si in ET.fromstring(book.read('xl/sharedStrings.xml'))]
-        sheet = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
-    rows = {}
-    for row in sheet.findall('.//{*}row'):
-        values = {}
-        for cell in row.findall('{*}c'):
-            v = cell.findtext('{*}v') or ''
-            values[cell.get('r')[0]] = strings[int(v)] if v and cell.get('t') == 's' else v
-        rows[int(row.get('r'))] = values
-    return rows
-
-
-def write_bom(path, data):
-    # Minimal standalone OOXML. Leave the three upstream workbooks byte-for-byte intact.
-    ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
-    rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
-    pkg = 'http://schemas.openxmlformats.org/package/2006/relationships'
-    mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml'
-    cells = []
+def write_bom(path, data, shared=False):
+    """Exercise both shared and inline strings with standalone OOXML files."""
+    ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+    mime = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+    strings, cells = {}, []
     for i, values in enumerate(data, 1):
         cells.append(f'<row r="{i}">')
-        for col, value in zip('ABCD', values):
+        for col, value in zip("ABCD", values):
             if isinstance(value, int):
                 cells.append(f'<c r="{col}{i}"><v>{value}</v></c>')
+            elif shared:
+                index = strings.setdefault(value, len(strings))
+                cells.append(f'<c r="{col}{i}" t="s"><v>{index}</v></c>')
             else:
                 cells.append(f'<c r="{col}{i}" t="inlineStr"><is><t>{escape(value)}</t></is></c>')
-        cells.append('</row>')
-    with ZipFile(path, 'x') as book:
-        put(book, '[Content_Types].xml',
+        cells.append("</row>")
+    extra_type = extra_rel = ""
+    if strings:
+        extra_type = f'<Override PartName="/xl/sharedStrings.xml" ContentType="{mime}.sharedStrings+xml"/>'
+        extra_rel = f'<Relationship Id="rId2" Type="{rel}/sharedStrings" Target="sharedStrings.xml"/>'
+    with ZipFile(path, "x") as book:
+        put(book, "[Content_Types].xml",
             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             f'<Override PartName="/xl/workbook.xml" ContentType="{mime}.sheet.main+xml"/>'
-            f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{mime}.worksheet+xml"/></Types>')
-        put(book, '_rels/.rels', f'<Relationships xmlns="{pkg}"><Relationship Id="rId1" '
+            f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{mime}.worksheet+xml"/>'
+            f'{extra_type}</Types>')
+        put(book, "_rels/.rels", f'<Relationships xmlns="{pkg}"><Relationship Id="rId1" '
             f'Type="{rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-        put(book, 'xl/workbook.xml', f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets>'
-            '<sheet name="CNC" sheetId="1" r:id="rId1"/></sheets></workbook>')
-        put(book, 'xl/_rels/workbook.xml.rels', f'<Relationships xmlns="{pkg}"><Relationship Id="rId1" '
-            f'Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
-        put(book, 'xl/worksheets/sheet1.xml', f'<worksheet xmlns="{ns}"><sheetData>'
-            + ''.join(cells) + '</sheetData></worksheet>')
+        put(book, "xl/workbook.xml", f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets>'
+            '<sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        put(book, "xl/_rels/workbook.xml.rels", f'<Relationships xmlns="{pkg}"><Relationship Id="rId1" '
+            f'Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/>{extra_rel}</Relationships>')
+        put(book, "xl/worksheets/sheet1.xml", f'<worksheet xmlns="{ns}"><sheetData>'
+            + "".join(cells) + "</sheetData></worksheet>")
+        if strings:
+            put(book, "xl/sharedStrings.xml", f'<sst xmlns="{ns}">'
+                + "".join(f"<si><t>{escape(s)}</t></si>" for s in strings) + "</sst>")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('source', type=Path, help='V2.0/example_mechanic')
-    parser.add_argument('out', type=Path, help='directory in which to create Roboto31 and Roboto31.zip')
-    opts = parser.parse_args()
-    src, out = opts.source.resolve(strict=True), opts.out.resolve()
-    root = out / 'Roboto31'
-    archive = out / 'Roboto31.zip'
-    report = out / 'Roboto31.sha256.json'
-    if root.exists() or archive.exists() or report.exists():
-        parser.error('Choose a fresh output directory. Existing files are never overwritten.')
-    sw = src / '01_SW_Project/example_2.0'
-    cnc = src / '02_Manufacturing/CNC_Machining'
-    drawings = cnc / 'A2_cnc_atom01'
-    urdf = src / '03_URDF/urdf/example.urdf'
-    original = cnc / 'D01_BOM.xlsx'
-    inputs = {}
-    for name in (
-            'D01手臂装配体（右）装配体.SLDASM',
-            'DM 4340 rau 3505 电机 3D.SLDPRT',
-            'GB╱T 70.1-2008[内六角圆柱头螺钉M3×10].SLDPRT',
-            'GB╱T 70.1-2008[内六角圆柱头螺钉M3×12].SLDPRT',
-            'GB╱T 70.1-2008[内六角圆柱头螺钉M3×16].SLDPRT',
-            'GB╱T 70.1-2008[内六角圆柱头螺钉M3×6].SLDPRT',
-            'GB╱T 70.1-2008[内六角圆柱头螺钉M3×8].SLDPRT',
-            'DEMO0001_02_样件甲.SLDPRT',
-            'DEMO0003_02_手臂2.SLDPRT',
-            'DEMO0004_02_手臂3.SLDPRT',
-            'DEMO0005_01_手臂4.SLDPRT',
-            'DEMO0007_01_手臂5.SLDPRT',
-    ):
-        inputs['01_右臂/' + name] = sw / name
-    for stem in ('DEMO0001_02_样件甲', 'DEMO0003_02_手臂2', 'DEMO0004_02_手臂3',
-                 'DEMO0005_01_手臂4', 'DEMO0007_01_手臂5', 'DEMO0006_03_通用连接件'):
-        for extension in ('STEP', 'SLDDRW', 'PDF' if stem.startswith('DEMO0001') else 'pdf'):
-            name = stem + '.' + extension
-            dest = '02_加工/' + name
-            if name == 'DEMO0007_01_手臂5.pdf':
-                dest = '04_待绑定/工段B-工票.pdf'
-            inputs[dest] = drawings / name
-    common = 'DEMO0006_03_通用连接件'
-    inputs['02_加工/' + common + '.SLDPRT'] = drawings / (common + '.SLDPRT')
-    inputs['03_装配归档/' + common + '.SLDPRT'] = sw / (common + '.SLDPRT')
-    inputs['03_送加/' + common + '.pdf'] = cnc / 'A2_cnc_atom01_送加' / (common + '.pdf')
-    flange = 'DEMO0008_02_通用连接件扩孔法兰.STEP'
-    inputs['02_加工/' + flange] = drawings / flange
-    inputs['05_文档/D01_BOM.xlsx'] = original
-    inputs['05_文档/A2_3DBOM.xlsx'] = src / '02_Manufacturing/3D_Printing/A2_3DBOM .xlsx'
-    inputs['05_文档/散件清单 V1.1.3.xlsx'] = src / '00_Docs/示例原型机（RoboParty Demo）散件清单 V1.1.3.xlsx'
-    inputs['05_文档/打印说明.docx'] = src / '02_Manufacturing/3D_Printing/总3d打印标定件/打印说明.docx'
-    inputs['05_文档/3D打印件标定说明.pptx'] = src / '00_Docs/3D打印件标定说明.pptx'
-    inputs['06_URDF/urdf/' + urdf.name] = urdf
-    for mesh in ET.parse(urdf).iter('mesh'):
-        mesh_path = (urdf.parent / mesh.attrib['filename']).resolve(strict=True)
-        inputs['06_URDF/' + mesh_path.relative_to(urdf.parent.parent).as_posix()] = mesh_path
-    rows = read_bom(original)
-    if [rows[i]['B'] for i in (7, 11, 12, 13, 14, 21, 32)] != [
-            'DEMO0001_02', 'DEMO0009_01', 'DEMO0010_01', 'DEMO0011_02',
-            'DEMO0012_02', 'DEMO0006_03', 'DEMO0007_01'] or rows[11]['F'] != '1':
-        parser.error('Unexpected upstream CNC list. Verify source revision before comparing.')
+def write_tables(root):
+    docs = root / "05_清单"
+    changes = root / "07_可控变更"
+    docs.mkdir()
+    changes.mkdir()
+    # This is a lookup index across separate demos, not a product assembly BOM.
+    links = [(f"KT{i:03d}", name) for i, name in enumerate(LINKS, 1)]
+    controls = [("QA201_01", "垫片"), ("QA202_01", "固定环"), ("QA203_01", "卡扣"), ("QA204_01", "挡块")]
+    parts = (links[:19] + [("KT101", "关节检具")] + links[19:] + controls
+             + [("QA201_02", "垫片"), ("KT102", "导向销")])
+    rows = [("序号", "零件编号", "零件名称", "数量")]
+    rows.extend((i, code, label, 1) for i, (code, label) in enumerate(parts, 1))
+    write_bom(docs / "Parts.xlsx", rows, shared=True)
+    write_bom(docs / "工具.xlsx", [("料号", "名称", "数量"), ("QA301", "量规", 1)], shared=True)
+    write_bom(docs / "耗材.xlsx", [("料号", "名称", "数量"), ("QA401", "标签", 10)], shared=True)
+    for rev, extra, qty in [("A", 2, 1), ("B", 3, 3)]:
+        data = [("Part Number", "Part Name", "Quantity", "Version")]
+        data.extend((*controls[i], qty if i == 0 else 1, "01") for i in (0, 1, extra))
+        write_bom(changes / f"BOM-{rev}.xlsx", data)
+
+
+def build_fixture(out):
+    root, archive, report = (out / ("KTProject" + suffix) for suffix in ("", ".zip", ".sha256.json"))
+    if any(p.exists() or p.is_symlink() for p in (root, archive, report)):
+        raise FileExistsError("Choose a fresh output directory. Existing files are never overwritten.")
+    urdf = MODEL / "kt01.urdf"
+    meshes = [node.attrib["filename"] for node in ET.parse(urdf).iter("mesh")]
+    if sorted(meshes) != [f"meshes/KT{i:03d}.stl" for i in range(1, 25)]:
+        raise ValueError("Unexpected KT-01 mesh references")
+    inputs = {"06_URDF/kt01.urdf": urdf}
+    inputs.update({"06_URDF/" + name: MODEL / name for name in meshes})
+    for demo, part in [("r19", "KT101_关节检具"), ("pin", "KT102_导向销")]:
+        inputs[f"01_模型/{part}.step"] = REVIEW / f"{demo}.step"
+        inputs[f"02_图纸/{part}.pdf"] = REVIEW / f"{demo}.pdf"
+    # Two paths to the same bytes are deliberately ambiguous. The manual PDF is also a copy.
+    inputs["03_归档/KT101_关节检具.step"] = REVIEW / "r19.step"
+    inputs["03_归档/KT101_关节检具.pdf"] = REVIEW / "r19.pdf"
+    inputs["04_待绑定/复查副本.pdf"] = REVIEW / "pin.pdf"
     for path in inputs.values():
-        if not path.resolve(strict=True).is_relative_to(src) or path.is_symlink() or not path.is_file():
-            parser.error('Unexpected input: ' + str(path))
+        if not path.resolve(strict=True).is_relative_to(REPO) or path.is_symlink() or not path.is_file():
+            raise ValueError("Unexpected demo input: " + path.name)
     root.mkdir(parents=True)
     for name, path in inputs.items():
         target = root / name
-        target.parent.mkdir(exist_ok=True, parents=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(path.read_bytes())
-    change = root / '07_可控变更'
-    change.mkdir()
-    for revision, line_numbers in [('A', [11, 12, 13]), ('B', [11, 12, 14])]:
-        data = [('Part Number', 'Part Name', 'Quantity', 'Version')]
-        for number in line_numbers:
-            r = rows[number]
-            qty = 3 if revision == 'B' and number == 11 else int(r['F'])
-            data.append((r['B'], r['C'], qty, r['H']))
-        write_bom(change / ('CNC-' + revision + '.xlsx'), data)
-    files = sorted(f for f in root.rglob('*') if f.is_file())
+    write_tables(root)
+    files = sorted(f for f in root.rglob("*") if f.is_file())
     digest = {}
-    with ZipFile(archive, 'x') as bundle:
+    with ZipFile(archive, "x") as bundle:
         for file in files:
             name = file.relative_to(root).as_posix()
             contents = file.read_bytes()
@@ -149,11 +127,18 @@ def main():
     with ZipFile(archive) as bundle:
         if bundle.namelist() != list(digest) or any(
                 hashlib.sha256(bundle.read(name)).hexdigest() != sha for name, sha in digest.items()):
-            raise RuntimeError('Archive and folder differ')
-    report.write_text(json.dumps(digest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    print(f'{len(digest)} files verified, {len(inputs)} copied, {len(digest) - len(inputs)} controlled BOMs')
-    print(archive, archive.stat().st_size, hashlib.sha256(archive.read_bytes()).hexdigest())
+            raise RuntimeError("Archive and folder differ")
+    report.write_text(json.dumps(digest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return root
 
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path, help="parent directory for KTProject and its ZIP and SHA-256 manifest")
+    opts = parser.parse_args()
+    try:
+        folder = build_fixture(opts.out)
+    except FileExistsError as error:
+        parser.error(str(error))
+    archive = folder.with_suffix(".zip")
+    print(archive.name, archive.stat().st_size, hashlib.sha256(archive.read_bytes()).hexdigest())

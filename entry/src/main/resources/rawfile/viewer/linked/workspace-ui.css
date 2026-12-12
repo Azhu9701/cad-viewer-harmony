@@ -167,9 +167,7 @@ body.reading-idle #reading-wake { padding-inline:7px; }
 .reading-row button[role=switch] { display:grid; place-items:center; padding:0; background:transparent; }
 .reading-row button[role=switch]::after { content:""; display:block; width:46px; height:28px; border-radius:15px; background:radial-gradient(circle at 14px center,var(--panel) 10px, transparent 11px),var(--muted); }
 .reading-row button[aria-checked=true]::after { background:radial-gradient(circle at 32px center,var(--on-accent) 10px, transparent 11px),var(--accent); }
-#reading-about summary { line-height:48px; color:var(--accent); cursor:pointer; }
-#reading-confirm,#author-info { color:var(--muted); font-size:var(--ui-small); margin:6px 0 10px; }
-#author-info:empty::before { content:attr(data-placeholder); }
+#reading-confirm { color:var(--muted); font-size:var(--ui-small); margin:6px 0 10px; }
 #reading-confirm { padding:9px 0; margin:0; background:var(--panel); border-top:1px solid var(--line); }
 #reading-confirm[data-error=true] { color:var(--text); font-weight:650; }
 .arm-layout #linked-doc.linked-docked>header:has(#arm-exit-full:not([hidden])) #linked-close {display:none;}

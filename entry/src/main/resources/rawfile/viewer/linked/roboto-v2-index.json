@@ -1,0 +1,336 @@
+{
+  "root": "KT-01/",
+  "version": "1.0",
+  "files": [
+    {
+      "path": "KT-01/kt01.urdf",
+      "size": 12861,
+      "sha": "dbb92f1c5fa5b1b9c5b103f6376fb271950be7cc",
+      "kind": "urdf"
+    },
+    {
+      "path": "KT-01/meshes/KT001.stl",
+      "size": 83884,
+      "sha": "ec7c87315864de6dfbeecac5fd70e58873b49e09",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT001_腰座.pdf",
+      "size": 37120,
+      "sha": "91df74c676522d08020cd2e2038a0e089caffab9",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT002.stl",
+      "size": 226284,
+      "sha": "384b6a653ce87a32876c76ec9feb26081787f3e6",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT002_胸架.pdf",
+      "size": 44750,
+      "sha": "8c939203b8777b2b326539e89375bcb3f0ecee1d",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT003.stl",
+      "size": 62084,
+      "sha": "7b0be9039e28019ab87209310d55861cbd460eaf",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT003_颈座.pdf",
+      "size": 30274,
+      "sha": "d281d928d8478c00f82586493d6b5f9b782375d7",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT004.stl",
+      "size": 283684,
+      "sha": "7d0e141591bfe9450f809ba412bad9591c089c0d",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT004_头舱.pdf",
+      "size": 44811,
+      "sha": "99093336d0119ac768017c9906a70ccaed62117c",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT005.stl",
+      "size": 114084,
+      "sha": "1d3e69c12d58a3b48dc8f588567316f3cf37f706",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT005_右肩轴.pdf",
+      "size": 26470,
+      "sha": "a1fe96cd9f1298ba44c7b8d4523ab818773a3402",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT006.stl",
+      "size": 66484,
+      "sha": "682f069c21c772a87ffbcf630e6b1b9cea722764",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT006_右臂支座.pdf",
+      "size": 24141,
+      "sha": "1a0124ba9c4e5f94ef83790dd74f702227261626",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT007.stl",
+      "size": 150684,
+      "sha": "487b9b9a4aa34fe3298bb3888cd7414ef789c3d9",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT007_右前臂.pdf",
+      "size": 24831,
+      "sha": "f2ad84354293cb404caa676d07570f7b667264a8",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT008.stl",
+      "size": 38284,
+      "sha": "65822235432ba649e9b6f08297f71277d3ec255f",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT008_右腕轴.pdf",
+      "size": 23358,
+      "sha": "911432ee9b877f719a55ee645c155e54aba71fbd",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT009.stl",
+      "size": 94084,
+      "sha": "e38c7370da9707d593287dd31fe32a2b3aecba7e",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT009_右手.pdf",
+      "size": 29794,
+      "sha": "3fc75dd5af2d16f79d5bb200cfc2d8b7e388b4ff",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT010.stl",
+      "size": 114084,
+      "sha": "34830be6f4a34293fcb5f9df000cedf48b69fe52",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT010_左肩轴.pdf",
+      "size": 26716,
+      "sha": "732a106977883c18ba5a3b79db1247c8a4167ada",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT011.stl",
+      "size": 66484,
+      "sha": "08c259496bf24cc5bfcfa6b550dd1d79b4a0649e",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT011_左臂支座.pdf",
+      "size": 23733,
+      "sha": "5e0d0413baa740dee979c07c007ca6d67c646bb3",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT012.stl",
+      "size": 150684,
+      "sha": "4a7a718e1d50966147ab22cbc9ee8d4aa14f873f",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT012_左前臂.pdf",
+      "size": 25876,
+      "sha": "99ba1e256b74e570ce08365f8864852a86faf13a",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT013.stl",
+      "size": 38284,
+      "sha": "8615a0a251eb05bb25bd02e710c3d1b8e72e0da5",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT013_左腕轴.pdf",
+      "size": 23357,
+      "sha": "349ef2fcefeb45f82802334e05cc87bcff4694b8",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT014.stl",
+      "size": 94084,
+      "sha": "7c3dc2447d07c74403c6cd0d0656effe48c284e9",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT014_左手.pdf",
+      "size": 30231,
+      "sha": "911b2c4866f2b6d78b96e5db96257922d2df2c92",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT015.stl",
+      "size": 66284,
+      "sha": "7650a9595c70a1f1f4c7204accf2bd21cae49767",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT015_右髋轴.pdf",
+      "size": 27719,
+      "sha": "947df1e17acbba7db3d809de3c535d08b16b156d",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT016.stl",
+      "size": 90284,
+      "sha": "db8153f2dbadc84ad76bfd01aa5bdc275ffc20c6",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT016_右大腿.pdf",
+      "size": 24885,
+      "sha": "b026250b3c3f59c48f96132af252c512c70dadf5",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT017.stl",
+      "size": 205084,
+      "sha": "4a3a69f32524e3710c6ccf655e2e617c8bf5abb5",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT017_右小腿.pdf",
+      "size": 22780,
+      "sha": "06851f49de41e43191fe878b806f5b961503ed48",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT018.stl",
+      "size": 80684,
+      "sha": "17e124a37862bcb1ca59e19d1d806e475cdcf03c",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT018_右踝轴.pdf",
+      "size": 26095,
+      "sha": "9c69c9427e95444273950b23076ff74d917befdb",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT019.stl",
+      "size": 66284,
+      "sha": "64489e46cb6d8ab958c7c6cf8b92f864a5e18788",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT019_左髋轴.pdf",
+      "size": 27864,
+      "sha": "a81548c058cabb2c376ed0ac538e8ed56cecbab4",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT020.stl",
+      "size": 90284,
+      "sha": "f4315524d8325f87617b8fdc1074754ef73740eb",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT020_左大腿.pdf",
+      "size": 24251,
+      "sha": "a7f73a7d8ff416395a907c2cd7206ba29151ff71",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT021.stl",
+      "size": 205084,
+      "sha": "04f7e45130b89d6de242b11e83cc14b489d2a007",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT021_左小腿.pdf",
+      "size": 24998,
+      "sha": "23273ea7cbbf4f8fda1abba3ca1c79ee44262c47",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT022.stl",
+      "size": 80684,
+      "sha": "11b5020758282e959bef0a37fff527c8495f8d6c",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT022_左踝轴.pdf",
+      "size": 32808,
+      "sha": "600702bee6dc7dcc0f05aa83aaf438d628c38a38",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT023.stl",
+      "size": 82484,
+      "sha": "ff957db88078e20de7fc3d5b876954c40705002a",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT023_右脚掌.pdf",
+      "size": 24964,
+      "sha": "b29e0f6a194c3c59564f0673b9c5096d50a73d80",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/meshes/KT024.stl",
+      "size": 82484,
+      "sha": "15f36197efa1f775755eb4893d90e24b1642d9b3",
+      "kind": "stl"
+    },
+    {
+      "path": "KT-01/投影图/KT024_左脚掌.pdf",
+      "size": 24963,
+      "sha": "8e54679a32b0ad44df75bccf567911d5c13b624c",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/KT-01.xlsx",
+      "size": 2917,
+      "sha": "cd9c3662df56e158707615cc8d536e9829c6531b",
+      "kind": "xlsx"
+    },
+    {
+      "path": "KT-01/独立审图样件/KT101_关节检具.pdf",
+      "size": 25938,
+      "sha": "721a5db88f0b5e72712e7f5aabad5e27bef335f0",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/独立审图样件/KT101_关节检具.step",
+      "size": 47961,
+      "sha": "07596709e33564f2a9f918d4588b6130ab47ff9e",
+      "kind": "step"
+    },
+    {
+      "path": "KT-01/独立审图样件/KT102_导向销.pdf",
+      "size": 13273,
+      "sha": "15ad979f790df911c168d1aaae54ec78b4775512",
+      "kind": "pdf"
+    },
+    {
+      "path": "KT-01/独立审图样件/KT102_导向销.step",
+      "size": 13356,
+      "sha": "29068e3aceeda74154c1d29fa62aed51795bccdf",
+      "kind": "step"
+    },
+    {
+      "path": "KT-01/教学板/KT-CHECK.zip",
+      "size": 1358,
+      "sha": "b07e6ad99d227d34a7b5e661a871f3278aef2826",
+      "kind": "zip"
+    }
+  ]
+}

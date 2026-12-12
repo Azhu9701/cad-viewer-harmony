@@ -1,0 +1,24 @@
+{
+  "previews": {
+    "KT-CHECK.GTL": {
+      "file": "layer-01.svg",
+      "size": 1041,
+      "crc32": 4283374325
+    },
+    "KT-CHECK.GBL": {
+      "file": "layer-02.svg",
+      "size": 243,
+      "crc32": 1544141926
+    },
+    "KT-CHECK.GTO": {
+      "file": "layer-03.svg",
+      "size": 281,
+      "crc32": 3633661054
+    },
+    "KT-CHECK.GKO": {
+      "file": "layer-04.svg",
+      "size": 224,
+      "crc32": 2481516271
+    }
+  }
+}

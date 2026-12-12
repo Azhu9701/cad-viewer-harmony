@@ -1,8 +1,8 @@
 (() => {
   const host = 'https://cadviewer.local/roboto/';
-  const partCode = 'DEMO0001_02';
-  const titleForPart = `${partCode} 样件甲`;
-  const assemblyName = 'D01手臂装配体（右）装配体.SLDASM';
+  const partCode = 'KT006';
+  const titleForPart = `${partCode} 右臂支座`;
+  const assemblyName = 'kt01.urdf';
   const byId = (id) => document.getElementById(id);
   const dialog = byId('roboto-repository');
   const results = byId('roboto-results');
@@ -26,7 +26,7 @@
     if (!snapshot) return;
     const query = filter.value.trim().toLowerCase();
     const files = snapshot.files.filter((entry) => (!kind.value || kind.value === entry.kind) && entry.path.toLowerCase().includes(query));
-    count.textContent = `显示 ${files.length} / ${snapshot.files.length} 个文件 · ${snapshot.commit.slice(0, 12)}`;
+    count.textContent = `显示 ${files.length} / ${snapshot.files.length} 个文件 · KT-01 教学样件`;
     const fragment = document.createDocumentFragment();
     for (const file of files) {
       const row = document.createElement('li');
@@ -34,18 +34,16 @@
       const summary = document.createElement('summary');
       summary.textContent = file.path.slice(snapshot.root.length);
       const metadata = document.createElement('p');
-      metadata.textContent = `${file.kind.toUpperCase()} · ${file.size.toLocaleString('zh-CN')} 字节 · Git ${file.sha.slice(0, 10)}`;
+      metadata.textContent = `${file.kind.toUpperCase()} · ${file.size.toLocaleString('zh-CN')} 字节 · 内容摘要 ${file.sha.slice(0, 10)}`;
       details.append(summary, metadata);
       details.append(
         button('查看原件', () => { dialog.close(); RobotoPreview.open(file, snapshot.files); }),
         button('另存原件', () => Harmony.saveRobotoOriginal(file.sha, file.path.split('/').at(-1))),
       );
       if (file.path.endsWith('/' + assemblyName)) {
-        details.append(button('打开右臂装配', openArm));
-      } else if (file.path.endsWith('/' + partCode + '_样件甲.PDF')) {
-        details.append(button('打开 PDF 工程图', () => openDrawing()));
-      } else if (file.path.endsWith('/D01_BOM.xlsx')) {
-        details.append(button('定位加工清单', () => openBom()));
+        details.append(button('打开整机装配', openArm));
+      } else if (file.path.endsWith('/KT-01.xlsx')) {
+        details.append(button('定位右臂支座', () => openBom()));
       }
       row.append(details);
       fragment.append(row);
@@ -70,18 +68,31 @@
     }
   }
 
-  function openArm() {
+  async function openArm() {
     if (loading) return;
     if (dialog.open) dialog.close();
     window.WorkspaceUI?.showViewer();
-    if (assemblyActive && !localAssembly) { window.WorkspaceUI?.showArm(); return; }
+    if (assemblyActive && !localAssembly) {
+      window.WorkspaceUI?.showArm();
+      if (selectedPart && !byId("linked-doc").open && !matchMedia("(width < 600px)").matches) showPart();
+      return;
+    }
     loading = true;
     LinkedDocs.clear();
-    showStatus('正在打开示例 V2 右臂装配…');
-    Harmony.openRobotoArm();
+    showStatus('正在打开小衡 KT-01…');
+    try {
+      const response = await fetch(host + 'kt01.json');
+      if (!response.ok) throw new Error('整机零件清单无法打开');
+      const report = await response.json();
+      if (!Array.isArray(report.parts) || !report.parts.length) throw new Error('整机中没有可显示的零件');
+      await window.openMesh(host + 'kt01.cvm', '小衡 KT-01', 0);
+      window.RobotoRepo.ready(report);
+    } catch (error) {
+      window.RobotoRepo.error(error.message || '整机装配无法打开');
+    }
   }
 
-  const codeOf = (name) => name.match(/^(RB[0-9]+_[0-9]+)(?=[_. -]|$)/i)?.[1].toUpperCase() || "";
+  const codeOf = name => name.match(/^(KT[0-9]{3})(?=[_. -]|$)/i)?.[1].toUpperCase() || "";
   const shortName = (name) => name.replace(/[.]SLDPRT(?:-\d+)?$/i, "").replace(/-\d+$/, "");
   let assemblyParts = [], selectedPart = null, indexPromise, localAssembly = null;
   const docsFor = async () => {
@@ -95,10 +106,11 @@
     return indexPromise;
   };
   function openDrawing(dock = false) {
-    LinkedDocs.openPdf({ page: 1, name: `${titleForPart} 加工图`, dock, reviewKey: "r19", documentKey: "roboto-r19", part:selectedPart, partCode }, (page, id) => Harmony.renderRobotoDrawing(page, id));
+    LinkedDocs.openPdf({ page:1, name:`${titleForPart} · 网格投影图`, dock, documentKey:"kt-01-v1-kt006", part:selectedPart, partCode },
+      (page, id) => Harmony.renderRobotoDrawing(page, id));
   }
   function openBom(dock = false, code = partCode) {
-    LinkedDocs.openWorkbook({ url: host + "cnc-bom.xlsx", sheet: "Sheet1", keyColumn: "B", code, dock });
+    LinkedDocs.openWorkbook({ url: host + "cnc-bom.xlsx", sheet: "整机清单", keyColumn: "B", code, dock });
   }
   function sameDrawing(file, part) { return file.kind === "pdf" && part.code && codeOf(file.path.split("/").at(-1)) === part.code; }
   async function openPartDocument(part, kind) {
@@ -114,7 +126,7 @@
       if (kind === "drawing" && !drawings.length) { window.PartDrafts?.render(part,target); return; }
       const entries = kind === "drawing" ? drawings : files.filter(file => {
         const name = file.path.split("/").at(-1);
-        return ["docx","xlsx","pdf"].includes(file.kind) && (sameDrawing(file,part) || name === "打印说明.docx" || name === "D01_BOM.xlsx");
+        return sameDrawing(file, part) || file.kind === "xlsx" || (file.kind === "stl" && codeOf(name) === part.code) || file.kind === "urdf";
       });
       const heading = document.createElement("h3");
       heading.textContent = kind === "drawing" ? "同编号图纸" : "工程原件";
@@ -131,19 +143,18 @@
     if (!item) return null;
     if (localAssembly) return ProjectLibrary.partFromModel(item.name,index,localAssembly);
     const code = codeOf(shortName(item.name));
-    return {code, index, storageKey:JSON.stringify(['roboto-v2-right',index,item.name]), name:shortName(item.name).replace(new RegExp('^'+code+'[_. ]*','i'),'')};
+    return {code, index, storageKey:JSON.stringify(['kt-01-v1',index,item.name]), name:shortName(item.name).replace(new RegExp('^'+code+'[_. ]*','i'),'')};
   }
   function metadata() {
     const local = Boolean(localAssembly);
-    const part = selectedPart || (local ? null : {name:'样件甲',code:partCode});
+    const part = selectedPart || (local ? null : {name:'右臂支座',code:partCode});
     const head = byId('arm-project');
-    const label = local ? localAssembly.path.split('/').at(-1) : '右臂装配';
-    head.querySelector('small').textContent = local ? ProjectLibrary.current().name + ' / ' + label : '示例 V2 / 右臂装配';
+    const label = local ? localAssembly.path.split('/').at(-1) : '整机装配';
+    head.querySelector('small').textContent = local ? ProjectLibrary.current().name + ' / ' + label : '小衡 KT-01 / 整机装配';
     head.querySelector('strong').textContent = part?.name || '选择零件';
     head.querySelector('code').textContent = part && part.code!==part.name ? part.code : '';
     byId('arm-model-head').querySelector('strong').textContent = label;
     byId('workspace-part').textContent = (part?.name || '零件') + ' · 关联资料';
-    byId('arm-review').hidden = local || (part && part.code!==partCode);
     byId('cad-parts').hidden = !assemblyActive;
     byId('arm-status').textContent = part && part.index != null ? `已选实例 ${part.index+1} · ${part.code || part.name}` : '拖动旋转装配';
     byId('cad-bind').hidden = !local || !selectedPart;
@@ -151,7 +162,7 @@
   }
   function showPart(part = selectedPart, first = "drawing") {
     if (!part && localAssembly) { openParts(); return; }
-    part ||= { code:partCode, name:'样件甲' };
+    part ||= { code:partCode, name:'右臂支座' };
     const name = part.code && part.code !== part.name ? `${part.code} ${part.name}` : part.name;
     const dispatch = kind => localAssembly ? ProjectLibrary.openRelated(part,kind) :
       kind === 'bom' ? openBom(true,part.code||'') : openPartDocument(part,kind);
@@ -199,12 +210,21 @@
     if (!window.highlightAssemblyParts?.(indices)) return false;
     const docs = byId('linked-doc');
     if (matchMedia('(width < 600px)').matches || docs.classList.contains('arm-fullscreen')) docs.close();
-    if (indices.length===1) { selectedPart = describe(indices[0]); metadata(); }
+    if (indices.length===1) {
+      const changed = selectedPart?.index !== indices[0];
+      selectedPart = describe(indices[0]);
+      metadata();
+      // The tab handlers captured the previous link. Rebind them to the newly focused row.
+      if (changed && !localAssembly && docs.open && docs.classList.contains('linked-docked')) {
+        const active = byId('linked-dock-tabs').querySelector('[aria-pressed=true]')?.dataset.document;
+        showPart(selectedPart, active);
+      }
+    }
     showStatus(`已在 3D 中高亮 ${code}` + (indices.length>1 ? ` · ${indices.length} 个实例` : ''));
     return true;
   }
   function bindPart(part, row, index) {
-    if (!assemblyActive || part.count<=0 || (!localAssembly && codeOf(part.name)!==partCode)) return false;
+    if (!assemblyActive || part.count <= 0) return false;
     const action = button('联查', event=>{event.preventDefault(); selectPart(index);});
     action.classList.add('roboto-part-link'); row.append(action); return true;
   }
@@ -263,12 +283,13 @@
       loading = false;
       assemblyActive = true;
       assemblyParts = (typeof report === "string" ? JSON.parse(report) : report).parts ?? [];
-      const first = assemblyParts.findIndex(item=>item.count>0);
-      selectedPart = localAssembly && first>=0 ? describe(first) : null;
+      const first = assemblyParts.findIndex(item => item.count > 0 && (localAssembly || codeOf(item.name) === partCode));
+      selectedPart = first >= 0 ? describe(first) : null;
       byId('cad-part-search').value=''; byId('cad-unhide').hidden=true; metadata();
       window.setParts(report);
       byId('workspace-part').hidden = false;
       window.WorkspaceUI?.showArm(report);
+      if (!localAssembly && selectedPart && !matchMedia("(width < 600px)").matches) showPart();
     },
     error(message) {
       loading = false;

@@ -28,7 +28,7 @@ export function validateAdvice(raw: string, sample: ReviewSample): string {
     throw new Error("回复遗漏 R19 低于下限 0.25 mm");
   }
   if (sample.key === "pin" && (!/待复核|无法|不能|不唯一|歧义/.test(fields[1]) || /已判合格|确认合格|无需复核/.test(fields.join(" ")))) {
-    throw new Error("回复需要保留样件乙的关联歧义");
+    throw new Error("回复需要保留导向销的关联歧义");
   }
   const evidence = fields[0].trim() + "（本机核验实体 " + sample.entities.join(" / ") + "）";
   return prefix + [evidence, fields[1].trim(), fields[2].trim()].map((field: string) => JSON.stringify(field)).join(", ") + ")";
@@ -69,7 +69,7 @@ export function reviewReferencePack(raw: string): ReviewReference[] {
 }
 
 export function findReviewReferences(raw: string, sample: ReviewSample): string {
-  const keys = sample.key === "pin" ? ["样件乙", "同轴", "引线", "剖视", "孔径"] : ["半径", "圆柱", "公差", "下限", "版本"];
+  const keys = sample.key === "pin" ? ["导向销", "同轴", "引线", "剖视", "外径"] : ["半径", "圆柱", "公差", "下限", "版本"];
   const items = reviewReferencePack(raw);
   const picks = items.filter((item: ReviewReference) => keys.some((key: string) => (item.title + item.text).includes(key))).slice(0, 2);
   if (!picks.length) return "";

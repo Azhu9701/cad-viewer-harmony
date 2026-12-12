@@ -23,7 +23,7 @@ fixture, digest = bench["load_fixture"](opts.project)
 markup, scripts, _ = bench["bundle"](opts.root)
 cases = bench["CASES"]
 first = cases[0][0]
-assert len(fixture["manifest"]["files"]) == 66 and len(fixture["books"]) == 5
+assert len(fixture["manifest"]["files"]) == 37 and len(fixture["books"]) == 5
 errors = []
 
 
@@ -108,26 +108,35 @@ def touch_sizes(browser):
 
 def choices(browser):
     page = start(browser)
-    query(page, "DEMO0009_01")
+    query(page, "QA201_01")
     candidates = page.get_by_role("button", name="定位原表行", exact=True)
     assert candidates.count() == 3 and not page.locator(".linked-table").count(), page.locator("#linked-body").inner_text()
     candidates.last.tap()
-    row(page, "DEMO0009_01", "A2")
-    assert "CNC-B.xlsx" in page.locator("#linked-title").inner_text()
+    row(page, "QA201_01", "A2")
+    assert "BOM-B.xlsx" in page.locator("#linked-title").inner_text()
     action(page, "返回联查候选")
     assert candidates.count() == 3
-    query(page, "DEMO0006_03")
-    row(page, "DEMO0006_03", "B21")
+    query(page, "KT101")
+    row(page, "KT101", "B21")
     page.get_by_role("button", name="关联文件").tap()
     files = page.locator("#linked-body .local-project-list li p").all_text_contents()
-    assert len([name for name in files if name.lower().endswith(".pdf")]) == 2, files
-    query(page, "DEMO0006_0")
+    assert sorted(p for p in files if p.endswith(".pdf")) == [
+        "02_图纸/KT101_关节检具.pdf", "03_归档/KT101_关节检具.pdf"], files
+    assert sorted(p for p in files if p.endswith(".step")) == [
+        "01_模型/KT101_关节检具.step", "03_归档/KT101_关节检具.step"], files
+    query(page, "QA201_02")
+    row(page, "QA201_02", "B31")
+    query(page, "QA201_0")
     assert "未找到" in page.locator("#linked-body").inner_text()
     assert not candidates.count() and not page.locator(".linked-target").count()
     action(page, "返回工程目录")
-    page.locator(".local-project-list summary").filter(has_text="DEMO0003_02_手臂2.SLDPRT").tap()
+    page.locator(".local-project-list summary").filter(has_text="KT007.stl").tap()
     page.locator("details[open]").get_by_role("button", name="联查", exact=True).tap()
-    row(page, "DEMO0003_02", "B8")
+    row(page, "KT007", "B8")
+    action(page, "返回工程目录")
+    page.locator(".local-project-list summary").filter(has_text="01_模型/KT101_关节检具.step").tap()
+    page.locator("details[open]").get_by_role("button", name="联查", exact=True).tap()
+    row(page, "KT101", "B21")
     assert page.evaluate("counts") == {"fetch": 5, "unzip": 5, "xml": 18}
     page.close()
 
@@ -164,11 +173,11 @@ def browse_without_index(browser):
     page = start(browser)
     page.locator(".local-project-header button").tap()
     page.evaluate("""() => {
-      const assembly = ProjectLibrary.current().files.find(f => f.kind === 'sldasm');
-      const part = ProjectLibrary.partFromModel('DEMO0003_02_手臂2.SLDPRT', 1, assembly);
+      const assembly = ProjectLibrary.current().files.find(f => f.kind === 'urdf');
+      const part = ProjectLibrary.partFromModel('KT007_右前臂-1', 1, assembly);
       return ProjectLibrary.openRelated(part, 'files');
     }""")
-    assert "D01_BOM.xlsx" in page.locator("#linked-body").inner_text()
+    assert "05_清单/Parts.xlsx" in page.locator("#linked-body").inner_text()
     assert page.evaluate("Object.values(counts).every(n => n === 0)")
     page.close()
 
@@ -178,7 +187,7 @@ def failures(browser):
     page.evaluate("""() => {
       const fetchBook = window.fetch;
       window.fetch = url => {
-        if (pathFor(url).endsWith('CNC-B.xlsx')) {
+        if (pathFor(url).endsWith('BOM-B.xlsx')) {
           window.fetch = fetchBook;
           return Promise.resolve(new Response(null, {status:503}));
         }

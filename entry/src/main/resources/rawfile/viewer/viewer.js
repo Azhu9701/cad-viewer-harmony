@@ -1,5 +1,5 @@
 (() => {
-  // ../cad-viewer/node_modules/three/build/three.module.js
+  // node_modules/three/build/three.module.js
   var REVISION = "170";
   var MOUSE = { LEFT: 0, MIDDLE: 1, RIGHT: 2, ROTATE: 0, DOLLY: 1, PAN: 2 };
   var TOUCH = { ROTATE: 0, PAN: 1, DOLLY_PAN: 2, DOLLY_ROTATE: 3 };
@@ -2493,11 +2493,11 @@
       this.z = vz + qw * tz + qx * ty - qy * tx;
       return this;
     }
-    project(camera2) {
-      return this.applyMatrix4(camera2.matrixWorldInverse).applyMatrix4(camera2.projectionMatrix);
+    project(camera) {
+      return this.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
     }
-    unproject(camera2) {
-      return this.applyMatrix4(camera2.projectionMatrixInverse).applyMatrix4(camera2.matrixWorld);
+    unproject(camera) {
+      return this.applyMatrix4(camera.projectionMatrixInverse).applyMatrix4(camera.matrixWorld);
     }
     transformDirection(m) {
       const x = this.x, y = this.y, z = this.z;
@@ -4892,8 +4892,8 @@
       return output;
       function extractFromCache(cache) {
         const values = [];
-        for (const key2 in cache) {
-          const data = cache[key2];
+        for (const key in cache) {
+          const data = cache[key];
           delete data.metadata;
           values.push(data);
         }
@@ -5693,15 +5693,15 @@
     }
     setValues(values) {
       if (values === void 0) return;
-      for (const key2 in values) {
-        const newValue = values[key2];
+      for (const key in values) {
+        const newValue = values[key];
         if (newValue === void 0) {
-          console.warn(`THREE.Material: parameter '${key2}' has value of undefined.`);
+          console.warn(`THREE.Material: parameter '${key}' has value of undefined.`);
           continue;
         }
-        const currentValue = this[key2];
+        const currentValue = this[key];
         if (currentValue === void 0) {
-          console.warn(`THREE.Material: '${key2}' is not a property of THREE.${this.type}.`);
+          console.warn(`THREE.Material: '${key}' is not a property of THREE.${this.type}.`);
           continue;
         }
         if (currentValue && currentValue.isColor) {
@@ -5709,7 +5709,7 @@
         } else if (currentValue && currentValue.isVector3 && (newValue && newValue.isVector3)) {
           currentValue.copy(newValue);
         } else {
-          this[key2] = newValue;
+          this[key] = newValue;
         }
       }
     }
@@ -5871,8 +5871,8 @@
       if (Object.keys(this.userData).length > 0) data.userData = this.userData;
       function extractFromCache(cache) {
         const values = [];
-        for (const key2 in cache) {
-          const data2 = cache[key2];
+        for (const key in cache) {
+          const data2 = cache[key];
           delete data2.metadata;
           values.push(data2);
         }
@@ -6687,8 +6687,8 @@
       if (Object.keys(this.userData).length > 0) data.userData = this.userData;
       if (this.parameters !== void 0) {
         const parameters = this.parameters;
-        for (const key2 in parameters) {
-          if (parameters[key2] !== void 0) data[key2] = parameters[key2];
+        for (const key in parameters) {
+          if (parameters[key] !== void 0) data[key] = parameters[key];
         }
         return data;
       }
@@ -6701,21 +6701,21 @@
         };
       }
       const attributes = this.attributes;
-      for (const key2 in attributes) {
-        const attribute = attributes[key2];
-        data.data.attributes[key2] = attribute.toJSON(data.data);
+      for (const key in attributes) {
+        const attribute = attributes[key];
+        data.data.attributes[key] = attribute.toJSON(data.data);
       }
       const morphAttributes = {};
       let hasMorphAttributes = false;
-      for (const key2 in this.morphAttributes) {
-        const attributeArray = this.morphAttributes[key2];
+      for (const key in this.morphAttributes) {
+        const attributeArray = this.morphAttributes[key];
         const array = [];
         for (let i = 0, il = attributeArray.length; i < il; i++) {
           const attribute = attributeArray[i];
           array.push(attribute.toJSON(data.data));
         }
         if (array.length > 0) {
-          morphAttributes[key2] = array;
+          morphAttributes[key] = array;
           hasMorphAttributes = true;
         }
       }
@@ -6862,7 +6862,7 @@
       }
       return target;
     }
-    raycast(raycaster2, intersects) {
+    raycast(raycaster, intersects) {
       const geometry = this.geometry;
       const material = this.material;
       const matrixWorld = this.matrixWorld;
@@ -6870,19 +6870,19 @@
       if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
       _sphere$6.copy(geometry.boundingSphere);
       _sphere$6.applyMatrix4(matrixWorld);
-      _ray$3.copy(raycaster2.ray).recast(raycaster2.near);
+      _ray$3.copy(raycaster.ray).recast(raycaster.near);
       if (_sphere$6.containsPoint(_ray$3.origin) === false) {
         if (_ray$3.intersectSphere(_sphere$6, _sphereHitAt) === null) return;
-        if (_ray$3.origin.distanceToSquared(_sphereHitAt) > (raycaster2.far - raycaster2.near) ** 2) return;
+        if (_ray$3.origin.distanceToSquared(_sphereHitAt) > (raycaster.far - raycaster.near) ** 2) return;
       }
       _inverseMatrix$3.copy(matrixWorld).invert();
-      _ray$3.copy(raycaster2.ray).applyMatrix4(_inverseMatrix$3);
+      _ray$3.copy(raycaster.ray).applyMatrix4(_inverseMatrix$3);
       if (geometry.boundingBox !== null) {
         if (_ray$3.intersectsBox(geometry.boundingBox) === false) return;
       }
-      this._computeIntersections(raycaster2, intersects, _ray$3);
+      this._computeIntersections(raycaster, intersects, _ray$3);
     }
-    _computeIntersections(raycaster2, intersects, rayLocalSpace) {
+    _computeIntersections(raycaster, intersects, rayLocalSpace) {
       let intersection;
       const geometry = this.geometry;
       const material = this.material;
@@ -6904,7 +6904,7 @@
               const a = index.getX(j);
               const b = index.getX(j + 1);
               const c = index.getX(j + 2);
-              intersection = checkGeometryIntersection(this, groupMaterial, raycaster2, rayLocalSpace, uv, uv1, normal, a, b, c);
+              intersection = checkGeometryIntersection(this, groupMaterial, raycaster, rayLocalSpace, uv, uv1, normal, a, b, c);
               if (intersection) {
                 intersection.faceIndex = Math.floor(j / 3);
                 intersection.face.materialIndex = group.materialIndex;
@@ -6919,7 +6919,7 @@
             const a = index.getX(i);
             const b = index.getX(i + 1);
             const c = index.getX(i + 2);
-            intersection = checkGeometryIntersection(this, material, raycaster2, rayLocalSpace, uv, uv1, normal, a, b, c);
+            intersection = checkGeometryIntersection(this, material, raycaster, rayLocalSpace, uv, uv1, normal, a, b, c);
             if (intersection) {
               intersection.faceIndex = Math.floor(i / 3);
               intersects.push(intersection);
@@ -6937,7 +6937,7 @@
               const a = j;
               const b = j + 1;
               const c = j + 2;
-              intersection = checkGeometryIntersection(this, groupMaterial, raycaster2, rayLocalSpace, uv, uv1, normal, a, b, c);
+              intersection = checkGeometryIntersection(this, groupMaterial, raycaster, rayLocalSpace, uv, uv1, normal, a, b, c);
               if (intersection) {
                 intersection.faceIndex = Math.floor(j / 3);
                 intersection.face.materialIndex = group.materialIndex;
@@ -6952,7 +6952,7 @@
             const a = i;
             const b = i + 1;
             const c = i + 2;
-            intersection = checkGeometryIntersection(this, material, raycaster2, rayLocalSpace, uv, uv1, normal, a, b, c);
+            intersection = checkGeometryIntersection(this, material, raycaster, rayLocalSpace, uv, uv1, normal, a, b, c);
             if (intersection) {
               intersection.faceIndex = Math.floor(i / 3);
               intersects.push(intersection);
@@ -6962,7 +6962,7 @@
       }
     }
   };
-  function checkIntersection$1(object, material, raycaster2, ray, pA, pB, pC, point) {
+  function checkIntersection$1(object, material, raycaster, ray, pA, pB, pC, point) {
     let intersect2;
     if (material.side === BackSide) {
       intersect2 = ray.intersectTriangle(pC, pB, pA, true, point);
@@ -6972,19 +6972,19 @@
     if (intersect2 === null) return null;
     _intersectionPointWorld.copy(point);
     _intersectionPointWorld.applyMatrix4(object.matrixWorld);
-    const distance = raycaster2.ray.origin.distanceTo(_intersectionPointWorld);
-    if (distance < raycaster2.near || distance > raycaster2.far) return null;
+    const distance = raycaster.ray.origin.distanceTo(_intersectionPointWorld);
+    if (distance < raycaster.near || distance > raycaster.far) return null;
     return {
       distance,
       point: _intersectionPointWorld.clone(),
       object
     };
   }
-  function checkGeometryIntersection(object, material, raycaster2, ray, uv, uv1, normal, a, b, c) {
+  function checkGeometryIntersection(object, material, raycaster, ray, uv, uv1, normal, a, b, c) {
     object.getVertexPosition(a, _vA$1);
     object.getVertexPosition(b, _vB$1);
     object.getVertexPosition(c, _vC$1);
-    const intersection = checkIntersection$1(object, material, raycaster2, ray, _vA$1, _vB$1, _vC$1, _intersectionPoint);
+    const intersection = checkIntersection$1(object, material, raycaster, ray, _vA$1, _vB$1, _vC$1, _intersectionPoint);
     if (intersection) {
       const barycoord = new Vector3();
       Triangle.getBarycoord(_intersectionPoint, _vA$1, _vB$1, _vC$1, barycoord);
@@ -7137,10 +7137,10 @@
     }
     return dst;
   }
-  function getUnlitUniformColorSpace(renderer2) {
-    const currentRenderTarget = renderer2.getRenderTarget();
+  function getUnlitUniformColorSpace(renderer) {
+    const currentRenderTarget = renderer.getRenderTarget();
     if (currentRenderTarget === null) {
-      return renderer2.outputColorSpace;
+      return renderer.outputColorSpace;
     }
     if (currentRenderTarget.isXRRenderTarget === true) {
       return currentRenderTarget.texture.colorSpace;
@@ -7257,8 +7257,8 @@
       data.lights = this.lights;
       data.clipping = this.clipping;
       const extensions = {};
-      for (const key2 in this.extensions) {
-        if (this.extensions[key2] === true) extensions[key2] = true;
+      for (const key in this.extensions) {
+        if (this.extensions[key] === true) extensions[key] = true;
       }
       if (Object.keys(extensions).length > 0) data.extensions = extensions;
       return data;
@@ -7447,13 +7447,13 @@
       let height = 2 * top;
       let width = this.aspect * height;
       let left = -0.5 * width;
-      const view2 = this.view;
+      const view = this.view;
       if (this.view !== null && this.view.enabled) {
-        const fullWidth = view2.fullWidth, fullHeight = view2.fullHeight;
-        left += view2.offsetX * width / fullWidth;
-        top -= view2.offsetY * height / fullHeight;
-        width *= view2.width / fullWidth;
-        height *= view2.height / fullHeight;
+        const fullWidth = view.fullWidth, fullHeight = view.fullHeight;
+        left += view.offsetX * width / fullWidth;
+        top -= view.offsetY * height / fullHeight;
+        width *= view.width / fullWidth;
+        height *= view.height / fullHeight;
       }
       const skew = this.filmOffset;
       if (skew !== 0) left += near * skew / this.getFilmWidth();
@@ -7506,7 +7506,7 @@
       const coordinateSystem = this.coordinateSystem;
       const cameras = this.children.concat();
       const [cameraPX, cameraNX, cameraPY, cameraNY, cameraPZ, cameraNZ] = cameras;
-      for (const camera2 of cameras) this.remove(camera2);
+      for (const camera of cameras) this.remove(camera);
       if (coordinateSystem === WebGLCoordinateSystem) {
         cameraPX.up.set(0, 1, 0);
         cameraPX.lookAt(1, 0, 0);
@@ -7536,41 +7536,41 @@
       } else {
         throw new Error("THREE.CubeCamera.updateCoordinateSystem(): Invalid coordinate system: " + coordinateSystem);
       }
-      for (const camera2 of cameras) {
-        this.add(camera2);
-        camera2.updateMatrixWorld();
+      for (const camera of cameras) {
+        this.add(camera);
+        camera.updateMatrixWorld();
       }
     }
-    update(renderer2, scene2) {
+    update(renderer, scene) {
       if (this.parent === null) this.updateMatrixWorld();
       const { renderTarget, activeMipmapLevel } = this;
-      if (this.coordinateSystem !== renderer2.coordinateSystem) {
-        this.coordinateSystem = renderer2.coordinateSystem;
+      if (this.coordinateSystem !== renderer.coordinateSystem) {
+        this.coordinateSystem = renderer.coordinateSystem;
         this.updateCoordinateSystem();
       }
       const [cameraPX, cameraNX, cameraPY, cameraNY, cameraPZ, cameraNZ] = this.children;
-      const currentRenderTarget = renderer2.getRenderTarget();
-      const currentActiveCubeFace = renderer2.getActiveCubeFace();
-      const currentActiveMipmapLevel = renderer2.getActiveMipmapLevel();
-      const currentXrEnabled = renderer2.xr.enabled;
-      renderer2.xr.enabled = false;
+      const currentRenderTarget = renderer.getRenderTarget();
+      const currentActiveCubeFace = renderer.getActiveCubeFace();
+      const currentActiveMipmapLevel = renderer.getActiveMipmapLevel();
+      const currentXrEnabled = renderer.xr.enabled;
+      renderer.xr.enabled = false;
       const generateMipmaps = renderTarget.texture.generateMipmaps;
       renderTarget.texture.generateMipmaps = false;
-      renderer2.setRenderTarget(renderTarget, 0, activeMipmapLevel);
-      renderer2.render(scene2, cameraPX);
-      renderer2.setRenderTarget(renderTarget, 1, activeMipmapLevel);
-      renderer2.render(scene2, cameraNX);
-      renderer2.setRenderTarget(renderTarget, 2, activeMipmapLevel);
-      renderer2.render(scene2, cameraPY);
-      renderer2.setRenderTarget(renderTarget, 3, activeMipmapLevel);
-      renderer2.render(scene2, cameraNY);
-      renderer2.setRenderTarget(renderTarget, 4, activeMipmapLevel);
-      renderer2.render(scene2, cameraPZ);
+      renderer.setRenderTarget(renderTarget, 0, activeMipmapLevel);
+      renderer.render(scene, cameraPX);
+      renderer.setRenderTarget(renderTarget, 1, activeMipmapLevel);
+      renderer.render(scene, cameraNX);
+      renderer.setRenderTarget(renderTarget, 2, activeMipmapLevel);
+      renderer.render(scene, cameraPY);
+      renderer.setRenderTarget(renderTarget, 3, activeMipmapLevel);
+      renderer.render(scene, cameraNY);
+      renderer.setRenderTarget(renderTarget, 4, activeMipmapLevel);
+      renderer.render(scene, cameraPZ);
       renderTarget.texture.generateMipmaps = generateMipmaps;
-      renderer2.setRenderTarget(renderTarget, 5, activeMipmapLevel);
-      renderer2.render(scene2, cameraNZ);
-      renderer2.setRenderTarget(currentRenderTarget, currentActiveCubeFace, currentActiveMipmapLevel);
-      renderer2.xr.enabled = currentXrEnabled;
+      renderer.setRenderTarget(renderTarget, 5, activeMipmapLevel);
+      renderer.render(scene, cameraNZ);
+      renderer.setRenderTarget(currentRenderTarget, currentActiveCubeFace, currentActiveMipmapLevel);
+      renderer.xr.enabled = currentXrEnabled;
       renderTarget.texture.needsPMREMUpdate = true;
     }
   };
@@ -7600,7 +7600,7 @@
       this.texture.generateMipmaps = options.generateMipmaps !== void 0 ? options.generateMipmaps : false;
       this.texture.minFilter = options.minFilter !== void 0 ? options.minFilter : LinearFilter;
     }
-    fromEquirectangularTexture(renderer2, texture) {
+    fromEquirectangularTexture(renderer, texture) {
       this.texture.type = texture.type;
       this.texture.colorSpace = texture.colorSpace;
       this.texture.generateMipmaps = texture.generateMipmaps;
@@ -7667,20 +7667,20 @@
       const mesh = new Mesh(geometry, material);
       const currentMinFilter = texture.minFilter;
       if (texture.minFilter === LinearMipmapLinearFilter) texture.minFilter = LinearFilter;
-      const camera2 = new CubeCamera(1, 10, this);
-      camera2.update(renderer2, mesh);
+      const camera = new CubeCamera(1, 10, this);
+      camera.update(renderer, mesh);
       texture.minFilter = currentMinFilter;
       mesh.geometry.dispose();
       mesh.material.dispose();
       return this;
     }
-    clear(renderer2, color, depth, stencil) {
-      const currentRenderTarget = renderer2.getRenderTarget();
+    clear(renderer, color, depth, stencil) {
+      const currentRenderTarget = renderer.getRenderTarget();
       for (let i = 0; i < 6; i++) {
-        renderer2.setRenderTarget(this, i);
-        renderer2.clear(color, depth, stencil);
+        renderer.setRenderTarget(this, i);
+        renderer.clear(color, depth, stencil);
       }
-      renderer2.setRenderTarget(currentRenderTarget);
+      renderer.setRenderTarget(currentRenderTarget);
     }
   };
   var _vector1 = /* @__PURE__ */ new Vector3();
@@ -7888,8 +7888,8 @@
     let isAnimating = false;
     let animationLoop = null;
     let requestId = null;
-    function onAnimationFrame(time, frame2) {
-      animationLoop(time, frame2);
+    function onAnimationFrame(time, frame) {
+      animationLoop(time, frame);
       requestId = context.requestAnimationFrame(onAnimationFrame);
     }
     return {
@@ -8815,7 +8815,7 @@
   var _rgb = { r: 0, b: 0, g: 0 };
   var _e1$1 = /* @__PURE__ */ new Euler();
   var _m1$1 = /* @__PURE__ */ new Matrix4();
-  function WebGLBackground(renderer2, cubemaps, cubeuvmaps, state, objects, alpha, premultipliedAlpha) {
+  function WebGLBackground(renderer, cubemaps, cubeuvmaps, state, objects, alpha, premultipliedAlpha) {
     const clearColor = new Color(0);
     let clearAlpha = alpha === true ? 0 : 1;
     let planeMesh;
@@ -8823,38 +8823,38 @@
     let currentBackground = null;
     let currentBackgroundVersion = 0;
     let currentTonemapping = null;
-    function getBackground(scene2) {
-      let background = scene2.isScene === true ? scene2.background : null;
+    function getBackground(scene) {
+      let background = scene.isScene === true ? scene.background : null;
       if (background && background.isTexture) {
-        const usePMREM = scene2.backgroundBlurriness > 0;
+        const usePMREM = scene.backgroundBlurriness > 0;
         background = (usePMREM ? cubeuvmaps : cubemaps).get(background);
       }
       return background;
     }
-    function render(scene2) {
+    function render(scene) {
       let forceClear = false;
-      const background = getBackground(scene2);
+      const background = getBackground(scene);
       if (background === null) {
         setClear(clearColor, clearAlpha);
       } else if (background && background.isColor) {
         setClear(background, 1);
         forceClear = true;
       }
-      const environmentBlendMode = renderer2.xr.getEnvironmentBlendMode();
+      const environmentBlendMode = renderer.xr.getEnvironmentBlendMode();
       if (environmentBlendMode === "additive") {
         state.buffers.color.setClear(0, 0, 0, 1, premultipliedAlpha);
       } else if (environmentBlendMode === "alpha-blend") {
         state.buffers.color.setClear(0, 0, 0, 0, premultipliedAlpha);
       }
-      if (renderer2.autoClear || forceClear) {
+      if (renderer.autoClear || forceClear) {
         state.buffers.depth.setTest(true);
         state.buffers.depth.setMask(true);
         state.buffers.color.setMask(true);
-        renderer2.clear(renderer2.autoClearColor, renderer2.autoClearDepth, renderer2.autoClearStencil);
+        renderer.clear(renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil);
       }
     }
-    function addToRenderList(renderList, scene2) {
-      const background = getBackground(scene2);
+    function addToRenderList(renderList, scene) {
+      const background = getBackground(scene);
       if (background && (background.isCubeTexture || background.mapping === CubeUVReflectionMapping)) {
         if (boxMesh === void 0) {
           boxMesh = new Mesh(
@@ -8872,8 +8872,8 @@
           );
           boxMesh.geometry.deleteAttribute("normal");
           boxMesh.geometry.deleteAttribute("uv");
-          boxMesh.onBeforeRender = function(renderer3, scene3, camera2) {
-            this.matrixWorld.copyPosition(camera2.matrixWorld);
+          boxMesh.onBeforeRender = function(renderer2, scene2, camera) {
+            this.matrixWorld.copyPosition(camera.matrixWorld);
           };
           Object.defineProperty(boxMesh.material, "envMap", {
             get: function() {
@@ -8882,7 +8882,7 @@
           });
           objects.update(boxMesh);
         }
-        _e1$1.copy(scene2.backgroundRotation);
+        _e1$1.copy(scene.backgroundRotation);
         _e1$1.x *= -1;
         _e1$1.y *= -1;
         _e1$1.z *= -1;
@@ -8892,15 +8892,15 @@
         }
         boxMesh.material.uniforms.envMap.value = background;
         boxMesh.material.uniforms.flipEnvMap.value = background.isCubeTexture && background.isRenderTargetTexture === false ? -1 : 1;
-        boxMesh.material.uniforms.backgroundBlurriness.value = scene2.backgroundBlurriness;
-        boxMesh.material.uniforms.backgroundIntensity.value = scene2.backgroundIntensity;
+        boxMesh.material.uniforms.backgroundBlurriness.value = scene.backgroundBlurriness;
+        boxMesh.material.uniforms.backgroundIntensity.value = scene.backgroundIntensity;
         boxMesh.material.uniforms.backgroundRotation.value.setFromMatrix4(_m1$1.makeRotationFromEuler(_e1$1));
         boxMesh.material.toneMapped = ColorManagement.getTransfer(background.colorSpace) !== SRGBTransfer;
-        if (currentBackground !== background || currentBackgroundVersion !== background.version || currentTonemapping !== renderer2.toneMapping) {
+        if (currentBackground !== background || currentBackgroundVersion !== background.version || currentTonemapping !== renderer.toneMapping) {
           boxMesh.material.needsUpdate = true;
           currentBackground = background;
           currentBackgroundVersion = background.version;
-          currentTonemapping = renderer2.toneMapping;
+          currentTonemapping = renderer.toneMapping;
         }
         boxMesh.layers.enableAll();
         renderList.unshift(boxMesh, boxMesh.geometry, boxMesh.material, 0, 0, null);
@@ -8928,24 +8928,24 @@
           objects.update(planeMesh);
         }
         planeMesh.material.uniforms.t2D.value = background;
-        planeMesh.material.uniforms.backgroundIntensity.value = scene2.backgroundIntensity;
+        planeMesh.material.uniforms.backgroundIntensity.value = scene.backgroundIntensity;
         planeMesh.material.toneMapped = ColorManagement.getTransfer(background.colorSpace) !== SRGBTransfer;
         if (background.matrixAutoUpdate === true) {
           background.updateMatrix();
         }
         planeMesh.material.uniforms.uvTransform.value.copy(background.matrix);
-        if (currentBackground !== background || currentBackgroundVersion !== background.version || currentTonemapping !== renderer2.toneMapping) {
+        if (currentBackground !== background || currentBackgroundVersion !== background.version || currentTonemapping !== renderer.toneMapping) {
           planeMesh.material.needsUpdate = true;
           currentBackground = background;
           currentBackgroundVersion = background.version;
-          currentTonemapping = renderer2.toneMapping;
+          currentTonemapping = renderer.toneMapping;
         }
         planeMesh.layers.enableAll();
         renderList.unshift(planeMesh, planeMesh.geometry, planeMesh.material, 0, 0, null);
       }
     }
     function setClear(color, alpha2) {
-      color.getRGB(_rgb, getUnlitUniformColorSpace(renderer2));
+      color.getRGB(_rgb, getUnlitUniformColorSpace(renderer));
       state.buffers.color.setClear(_rgb.r, _rgb.g, _rgb.b, alpha2, premultipliedAlpha);
     }
     return {
@@ -9444,10 +9444,10 @@
     this.endShadows = function() {
       renderingShadows = false;
     };
-    this.setGlobalState = function(planes, camera2) {
-      globalState = projectPlanes(planes, camera2, 0);
+    this.setGlobalState = function(planes, camera) {
+      globalState = projectPlanes(planes, camera, 0);
     };
-    this.setState = function(material, camera2, useCache) {
+    this.setState = function(material, camera, useCache) {
       const planes = material.clippingPlanes, clipIntersection = material.clipIntersection, clipShadows = material.clipShadows;
       const materialProperties = properties.get(material);
       if (!localClippingEnabled || planes === null || planes.length === 0 || renderingShadows && !clipShadows) {
@@ -9460,7 +9460,7 @@
         const nGlobal = renderingShadows ? 0 : numGlobalPlanes, lGlobal = nGlobal * 4;
         let dstArray = materialProperties.clippingState || null;
         uniform.value = dstArray;
-        dstArray = projectPlanes(planes, camera2, lGlobal, useCache);
+        dstArray = projectPlanes(planes, camera, lGlobal, useCache);
         for (let i = 0; i !== lGlobal; ++i) {
           dstArray[i] = globalState[i];
         }
@@ -9477,13 +9477,13 @@
       scope.numPlanes = numGlobalPlanes;
       scope.numIntersection = 0;
     }
-    function projectPlanes(planes, camera2, dstOffset, skipTransform) {
+    function projectPlanes(planes, camera, dstOffset, skipTransform) {
       const nPlanes = planes !== null ? planes.length : 0;
       let dstArray = null;
       if (nPlanes !== 0) {
         dstArray = uniform.value;
         if (skipTransform !== true || dstArray === null) {
-          const flatSize = dstOffset + nPlanes * 4, viewMatrix = camera2.matrixWorldInverse;
+          const flatSize = dstOffset + nPlanes * 4, viewMatrix = camera.matrixWorldInverse;
           viewNormalMatrix.getNormalMatrix(viewMatrix);
           if (dstArray === null || dstArray.length < flatSize) {
             dstArray = new Float32Array(flatSize);
@@ -9502,7 +9502,7 @@
       return dstArray;
     }
   }
-  function WebGLCubeMaps(renderer2) {
+  function WebGLCubeMaps(renderer) {
     let cubemaps = /* @__PURE__ */ new WeakMap();
     function mapTextureMapping(texture, mapping) {
       if (mapping === EquirectangularReflectionMapping) {
@@ -9523,7 +9523,7 @@
             const image = texture.image;
             if (image && image.height > 0) {
               const renderTarget = new WebGLCubeRenderTarget(image.height);
-              renderTarget.fromEquirectangularTexture(renderer2, texture);
+              renderTarget.fromEquirectangularTexture(renderer, texture);
               cubemaps.set(texture, renderTarget);
               texture.addEventListener("dispose", onTextureDispose);
               return mapTextureMapping(renderTarget.texture, texture.mapping);
@@ -9663,8 +9663,8 @@
     /* @__PURE__ */ new Vector3(1, 1, 1)
   ];
   var PMREMGenerator = class {
-    constructor(renderer2) {
-      this._renderer = renderer2;
+    constructor(renderer) {
+      this._renderer = renderer;
       this._pingPongRenderTarget = null;
       this._lodMax = 0;
       this._cubeSize = 0;
@@ -9683,7 +9683,7 @@
      * and far planes ensure the scene is rendered in its entirety (the cubeCamera
      * is placed at the origin).
      */
-    fromScene(scene2, sigma = 0, near = 0.1, far = 100) {
+    fromScene(scene, sigma = 0, near = 0.1, far = 100) {
       _oldTarget = this._renderer.getRenderTarget();
       _oldActiveCubeFace = this._renderer.getActiveCubeFace();
       _oldActiveMipmapLevel = this._renderer.getActiveMipmapLevel();
@@ -9692,7 +9692,7 @@
       this._setSize(256);
       const cubeUVRenderTarget = this._allocateTargets();
       cubeUVRenderTarget.depthBuffer = true;
-      this._sceneToCubeUV(scene2, near, far, cubeUVRenderTarget);
+      this._sceneToCubeUV(scene, near, far, cubeUVRenderTarget);
       if (sigma > 0) {
         this._blur(cubeUVRenderTarget, 0, 0, sigma);
       }
@@ -9811,18 +9811,18 @@
       const tmpMesh = new Mesh(this._lodPlanes[0], material);
       this._renderer.compile(tmpMesh, _flatCamera);
     }
-    _sceneToCubeUV(scene2, near, far, cubeUVRenderTarget) {
+    _sceneToCubeUV(scene, near, far, cubeUVRenderTarget) {
       const fov2 = 90;
       const aspect2 = 1;
       const cubeCamera = new PerspectiveCamera(fov2, aspect2, near, far);
       const upSign = [1, -1, 1, 1, 1, 1];
       const forwardSign = [1, 1, 1, -1, -1, -1];
-      const renderer2 = this._renderer;
-      const originalAutoClear = renderer2.autoClear;
-      const toneMapping = renderer2.toneMapping;
-      renderer2.getClearColor(_clearColor);
-      renderer2.toneMapping = NoToneMapping;
-      renderer2.autoClear = false;
+      const renderer = this._renderer;
+      const originalAutoClear = renderer.autoClear;
+      const toneMapping = renderer.toneMapping;
+      renderer.getClearColor(_clearColor);
+      renderer.toneMapping = NoToneMapping;
+      renderer.autoClear = false;
       const backgroundMaterial = new MeshBasicMaterial({
         name: "PMREM.Background",
         side: BackSide,
@@ -9831,11 +9831,11 @@
       });
       const backgroundBox = new Mesh(new BoxGeometry(), backgroundMaterial);
       let useSolidColor = false;
-      const background = scene2.background;
+      const background = scene.background;
       if (background) {
         if (background.isColor) {
           backgroundMaterial.color.copy(background);
-          scene2.background = null;
+          scene.background = null;
           useSolidColor = true;
         }
       } else {
@@ -9856,20 +9856,20 @@
         }
         const size = this._cubeSize;
         _setViewport(cubeUVRenderTarget, col * size, i > 2 ? size : 0, size, size);
-        renderer2.setRenderTarget(cubeUVRenderTarget);
+        renderer.setRenderTarget(cubeUVRenderTarget);
         if (useSolidColor) {
-          renderer2.render(backgroundBox, cubeCamera);
+          renderer.render(backgroundBox, cubeCamera);
         }
-        renderer2.render(scene2, cubeCamera);
+        renderer.render(scene, cubeCamera);
       }
       backgroundBox.geometry.dispose();
       backgroundBox.material.dispose();
-      renderer2.toneMapping = toneMapping;
-      renderer2.autoClear = originalAutoClear;
-      scene2.background = background;
+      renderer.toneMapping = toneMapping;
+      renderer.autoClear = originalAutoClear;
+      scene.background = background;
     }
     _textureToCubeUV(texture, cubeUVRenderTarget) {
-      const renderer2 = this._renderer;
+      const renderer = this._renderer;
       const isCubeTexture = texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping;
       if (isCubeTexture) {
         if (this._cubemapMaterial === null) {
@@ -9887,20 +9887,20 @@
       uniforms["envMap"].value = texture;
       const size = this._cubeSize;
       _setViewport(cubeUVRenderTarget, 0, 0, 3 * size, 2 * size);
-      renderer2.setRenderTarget(cubeUVRenderTarget);
-      renderer2.render(mesh, _flatCamera);
+      renderer.setRenderTarget(cubeUVRenderTarget);
+      renderer.render(mesh, _flatCamera);
     }
     _applyPMREM(cubeUVRenderTarget) {
-      const renderer2 = this._renderer;
-      const autoClear = renderer2.autoClear;
-      renderer2.autoClear = false;
+      const renderer = this._renderer;
+      const autoClear = renderer.autoClear;
+      renderer.autoClear = false;
       const n = this._lodPlanes.length;
       for (let i = 1; i < n; i++) {
         const sigma = Math.sqrt(this._sigmas[i] * this._sigmas[i] - this._sigmas[i - 1] * this._sigmas[i - 1]);
         const poleAxis = _axisDirections[(n - i - 1) % _axisDirections.length];
         this._blur(cubeUVRenderTarget, i - 1, i, sigma, poleAxis);
       }
-      renderer2.autoClear = autoClear;
+      renderer.autoClear = autoClear;
     }
     /**
      * This is a two-pass Gaussian blur for a cubemap. Normally this is done
@@ -9931,7 +9931,7 @@
       );
     }
     _halfBlur(targetIn, targetOut, lodIn, lodOut, sigmaRadians, direction, poleAxis) {
-      const renderer2 = this._renderer;
+      const renderer = this._renderer;
       const blurMaterial = this._blurMaterial;
       if (direction !== "latitudinal" && direction !== "longitudinal") {
         console.error(
@@ -9977,8 +9977,8 @@
       const x = 3 * outputSize * (lodOut > _lodMax - LOD_MIN ? lodOut - _lodMax + LOD_MIN : 0);
       const y = 4 * (this._cubeSize - outputSize);
       _setViewport(targetOut, x, y, 3 * outputSize, 2 * outputSize);
-      renderer2.setRenderTarget(targetOut);
-      renderer2.render(blurMesh, _flatCamera);
+      renderer.setRenderTarget(targetOut);
+      renderer.render(blurMesh, _flatCamera);
     }
   };
   function _createPlanes(lodMax) {
@@ -10279,7 +10279,7 @@
 	`
     );
   }
-  function WebGLCubeUVMaps(renderer2) {
+  function WebGLCubeUVMaps(renderer) {
     let cubeUVmaps = /* @__PURE__ */ new WeakMap();
     let pmremGenerator = null;
     function get(texture) {
@@ -10291,7 +10291,7 @@
           let renderTarget = cubeUVmaps.get(texture);
           const currentPMREMVersion = renderTarget !== void 0 ? renderTarget.texture.pmremVersion : 0;
           if (texture.isRenderTargetTexture && texture.pmremVersion !== currentPMREMVersion) {
-            if (pmremGenerator === null) pmremGenerator = new PMREMGenerator(renderer2);
+            if (pmremGenerator === null) pmremGenerator = new PMREMGenerator(renderer);
             renderTarget = isEquirectMap ? pmremGenerator.fromEquirectangular(texture, renderTarget) : pmremGenerator.fromCubemap(texture, renderTarget);
             renderTarget.texture.pmremVersion = texture.pmremVersion;
             cubeUVmaps.set(texture, renderTarget);
@@ -10302,7 +10302,7 @@
             } else {
               const image = texture.image;
               if (isEquirectMap && image && image.height > 0 || isCubeMap && image && isCubeTextureComplete(image)) {
-                if (pmremGenerator === null) pmremGenerator = new PMREMGenerator(renderer2);
+                if (pmremGenerator === null) pmremGenerator = new PMREMGenerator(renderer);
                 renderTarget = isEquirectMap ? pmremGenerator.fromEquirectangular(texture) : pmremGenerator.fromCubemap(texture);
                 renderTarget.texture.pmremVersion = texture.pmremVersion;
                 cubeUVmaps.set(texture, renderTarget);
@@ -10692,30 +10692,30 @@
   function WebGLObjects(gl, geometries, attributes, info) {
     let updateMap = /* @__PURE__ */ new WeakMap();
     function update(object) {
-      const frame2 = info.render.frame;
+      const frame = info.render.frame;
       const geometry = object.geometry;
       const buffergeometry = geometries.get(object, geometry);
-      if (updateMap.get(buffergeometry) !== frame2) {
+      if (updateMap.get(buffergeometry) !== frame) {
         geometries.update(buffergeometry);
-        updateMap.set(buffergeometry, frame2);
+        updateMap.set(buffergeometry, frame);
       }
       if (object.isInstancedMesh) {
         if (object.hasEventListener("dispose", onInstancedMeshDispose) === false) {
           object.addEventListener("dispose", onInstancedMeshDispose);
         }
-        if (updateMap.get(object) !== frame2) {
+        if (updateMap.get(object) !== frame) {
           attributes.update(object.instanceMatrix, gl.ARRAY_BUFFER);
           if (object.instanceColor !== null) {
             attributes.update(object.instanceColor, gl.ARRAY_BUFFER);
           }
-          updateMap.set(object, frame2);
+          updateMap.set(object, frame);
         }
       }
       if (object.isSkinnedMesh) {
         const skeleton = object.skeleton;
-        if (updateMap.get(skeleton) !== frame2) {
+        if (updateMap.get(skeleton) !== frame) {
           skeleton.update();
-          updateMap.set(skeleton, frame2);
+          updateMap.set(skeleton, frame);
         }
       }
       return buffergeometry;
@@ -11680,8 +11680,8 @@
     const texelWidth = 1 / (3 * Math.max(Math.pow(2, maxMip), 7 * 16));
     return { texelWidth, texelHeight, maxMip };
   }
-  function WebGLProgram(renderer2, cacheKey, parameters, bindingStates) {
-    const gl = renderer2.getContext();
+  function WebGLProgram(renderer, cacheKey, parameters, bindingStates) {
+    const gl = renderer.getContext();
     const defines = parameters.defines;
     let vertexShader = parameters.vertexShader;
     let fragmentShader = parameters.fragmentShader;
@@ -11974,7 +11974,7 @@
     }
     gl.linkProgram(program);
     function onFirstUse(self2) {
-      if (renderer2.debug.checkShaderErrors) {
+      if (renderer.debug.checkShaderErrors) {
         const programLog = gl.getProgramInfoLog(program).trim();
         const vertexLog = gl.getShaderInfoLog(glVertexShader).trim();
         const fragmentLog = gl.getShaderInfoLog(glFragmentShader).trim();
@@ -11982,8 +11982,8 @@
         let haveDiagnostics = true;
         if (gl.getProgramParameter(program, gl.LINK_STATUS) === false) {
           runnable = false;
-          if (typeof renderer2.debug.onShaderError === "function") {
-            renderer2.debug.onShaderError(gl, program, glVertexShader, glFragmentShader);
+          if (typeof renderer.debug.onShaderError === "function") {
+            renderer.debug.onShaderError(gl, program, glVertexShader, glFragmentShader);
           } else {
             const vertexErrors = getShaderErrors(gl, glVertexShader, "vertex");
             const fragmentErrors = getShaderErrors(gl, glFragmentShader, "fragment");
@@ -12119,7 +12119,7 @@
       this.usedTimes = 0;
     }
   };
-  function WebGLPrograms(renderer2, cubemaps, cubeuvmaps, extensions, capabilities, bindingStates, clipping) {
+  function WebGLPrograms(renderer, cubemaps, cubeuvmaps, extensions, capabilities, bindingStates, clipping) {
     const _programLayers = new Layers();
     const _customShaders = new WebGLShaderCache();
     const _activeChannels = /* @__PURE__ */ new Set();
@@ -12149,10 +12149,10 @@
       if (value === 0) return "uv";
       return `uv${value}`;
     }
-    function getParameters(material, lights, shadows, scene2, object) {
-      const fog = scene2.fog;
+    function getParameters(material, lights, shadows, scene, object) {
+      const fog = scene.fog;
       const geometry = object.geometry;
-      const environment = material.isMeshStandardMaterial ? scene2.environment : null;
+      const environment = material.isMeshStandardMaterial ? scene.environment : null;
       const envMap = (material.isMeshStandardMaterial ? cubeuvmaps : cubemaps).get(material.envMap || environment);
       const envMapCubeUVHeight = !!envMap && envMap.mapping === CubeUVReflectionMapping ? envMap.image.height : null;
       const shaderID = shaderIDs[material.type];
@@ -12181,8 +12181,8 @@
         customVertexShaderID = _customShaders.getVertexShaderID(material);
         customFragmentShaderID = _customShaders.getFragmentShaderID(material);
       }
-      const currentRenderTarget = renderer2.getRenderTarget();
-      const reverseDepthBuffer = renderer2.state.buffers.depth.getReversed();
+      const currentRenderTarget = renderer.getRenderTarget();
+      const reverseDepthBuffer = renderer.state.buffers.depth.getReversed();
       const IS_INSTANCEDMESH = object.isInstancedMesh === true;
       const IS_BATCHEDMESH = object.isBatchedMesh === true;
       const HAS_MAP = !!material.map;
@@ -12223,7 +12223,7 @@
       let toneMapping = NoToneMapping;
       if (material.toneMapped) {
         if (currentRenderTarget === null || currentRenderTarget.isXRRenderTarget === true) {
-          toneMapping = renderer2.toneMapping;
+          toneMapping = renderer.toneMapping;
         }
       }
       const parameters = {
@@ -12244,7 +12244,7 @@
         instancingColor: IS_INSTANCEDMESH && object.instanceColor !== null,
         instancingMorph: IS_INSTANCEDMESH && object.morphTexture !== null,
         supportsVertexTextures: SUPPORTS_VERTEX_TEXTURES,
-        outputColorSpace: currentRenderTarget === null ? renderer2.outputColorSpace : currentRenderTarget.isXRRenderTarget === true ? currentRenderTarget.texture.colorSpace : LinearSRGBColorSpace,
+        outputColorSpace: currentRenderTarget === null ? renderer.outputColorSpace : currentRenderTarget.isXRRenderTarget === true ? currentRenderTarget.texture.colorSpace : LinearSRGBColorSpace,
         alphaToCoverage: !!material.alphaToCoverage,
         map: HAS_MAP,
         matcap: HAS_MATCAP,
@@ -12342,8 +12342,8 @@
         numClippingPlanes: clipping.numPlanes,
         numClipIntersection: clipping.numIntersection,
         dithering: material.dithering,
-        shadowMapEnabled: renderer2.shadowMap.enabled && shadows.length > 0,
-        shadowMapType: renderer2.shadowMap.type,
+        shadowMapEnabled: renderer.shadowMap.enabled && shadows.length > 0,
+        shadowMapType: renderer.shadowMap.type,
         toneMapping,
         decodeVideoTexture: HAS_MAP && material.map.isVideoTexture === true && ColorManagement.getTransfer(material.map.colorSpace) === SRGBTransfer,
         decodeVideoTextureEmissive: HAS_EMISSIVEMAP && material.emissiveMap.isVideoTexture === true && ColorManagement.getTransfer(material.emissiveMap.colorSpace) === SRGBTransfer,
@@ -12381,7 +12381,7 @@
       if (parameters.isRawShaderMaterial === false) {
         getProgramCacheKeyParameters(array, parameters);
         getProgramCacheKeyBooleans(array, parameters);
-        array.push(renderer2.outputColorSpace);
+        array.push(renderer.outputColorSpace);
       }
       array.push(parameters.customProgramCacheKey);
       return array.join();
@@ -12552,7 +12552,7 @@
         }
       }
       if (program === void 0) {
-        program = new WebGLProgram(renderer2, cacheKey, parameters, bindingStates);
+        program = new WebGLProgram(renderer, cacheKey, parameters, bindingStates);
         programs.push(program);
       }
       return program;
@@ -12599,8 +12599,8 @@
     function remove(object) {
       properties.delete(object);
     }
-    function update(object, key2, value) {
-      properties.get(object)[key2] = value;
+    function update(object, key, value) {
+      properties.get(object)[key] = value;
     }
     function dispose() {
       properties = /* @__PURE__ */ new WeakMap();
@@ -12725,12 +12725,12 @@
   }
   function WebGLRenderLists() {
     let lists = /* @__PURE__ */ new WeakMap();
-    function get(scene2, renderCallDepth) {
-      const listArray = lists.get(scene2);
+    function get(scene, renderCallDepth) {
+      const listArray = lists.get(scene);
       let list;
       if (listArray === void 0) {
         list = new WebGLRenderList();
-        lists.set(scene2, [list]);
+        lists.set(scene, [list]);
       } else {
         if (renderCallDepth >= listArray.length) {
           list = new WebGLRenderList();
@@ -13053,13 +13053,13 @@
         state.version = nextVersion++;
       }
     }
-    function setupView(lights, camera2) {
+    function setupView(lights, camera) {
       let directionalLength = 0;
       let pointLength = 0;
       let spotLength = 0;
       let rectAreaLength = 0;
       let hemiLength = 0;
-      const viewMatrix = camera2.matrixWorldInverse;
+      const viewMatrix = camera.matrixWorldInverse;
       for (let i = 0, l = lights.length; i < l; i++) {
         const light = lights[i];
         if (light.isDirectionalLight) {
@@ -13114,8 +13114,8 @@
     const lights = new WebGLLights(extensions);
     const lightsArray = [];
     const shadowsArray = [];
-    function init(camera2) {
-      state.camera = camera2;
+    function init(camera) {
+      state.camera = camera;
       lightsArray.length = 0;
       shadowsArray.length = 0;
     }
@@ -13128,8 +13128,8 @@
     function setupLights() {
       lights.setup(lightsArray);
     }
-    function setupLightsView(camera2) {
-      lights.setupView(lightsArray, camera2);
+    function setupLightsView(camera) {
+      lights.setupView(lightsArray, camera);
     }
     const state = {
       lightsArray,
@@ -13149,12 +13149,12 @@
   }
   function WebGLRenderStates(extensions) {
     let renderStates = /* @__PURE__ */ new WeakMap();
-    function get(scene2, renderCallDepth = 0) {
-      const renderStateArray = renderStates.get(scene2);
+    function get(scene, renderCallDepth = 0) {
+      const renderStateArray = renderStates.get(scene);
       let renderState;
       if (renderStateArray === void 0) {
         renderState = new WebGLRenderState(extensions);
-        renderStates.set(scene2, [renderState]);
+        renderStates.set(scene, [renderState]);
       } else {
         if (renderCallDepth >= renderStateArray.length) {
           renderState = new WebGLRenderState(extensions);
@@ -13229,7 +13229,7 @@
   };
   var vertex = "void main() {\n	gl_Position = vec4( position, 1.0 );\n}";
   var fragment = "uniform sampler2D shadow_pass;\nuniform vec2 resolution;\nuniform float radius;\n#include <packing>\nvoid main() {\n	const float samples = float( VSM_SAMPLES );\n	float mean = 0.0;\n	float squared_mean = 0.0;\n	float uvStride = samples <= 1.0 ? 0.0 : 2.0 / ( samples - 1.0 );\n	float uvStart = samples <= 1.0 ? 0.0 : - 1.0;\n	for ( float i = 0.0; i < samples; i ++ ) {\n		float uvOffset = uvStart + i * uvStride;\n		#ifdef HORIZONTAL_PASS\n			vec2 distribution = unpackRGBATo2Half( texture2D( shadow_pass, ( gl_FragCoord.xy + vec2( uvOffset, 0.0 ) * radius ) / resolution ) );\n			mean += distribution.x;\n			squared_mean += distribution.y * distribution.y + distribution.x * distribution.x;\n		#else\n			float depth = unpackRGBAToDepth( texture2D( shadow_pass, ( gl_FragCoord.xy + vec2( 0.0, uvOffset ) * radius ) / resolution ) );\n			mean += depth;\n			squared_mean += depth * depth;\n		#endif\n	}\n	mean = mean / samples;\n	squared_mean = squared_mean / samples;\n	float std_dev = sqrt( squared_mean - mean * mean );\n	gl_FragColor = pack2HalfToRGBA( vec2( mean, std_dev ) );\n}";
-  function WebGLShadowMap(renderer2, objects, capabilities) {
+  function WebGLShadowMap(renderer, objects, capabilities) {
     let _frustum = new Frustum();
     const _shadowMapSize = new Vector2(), _viewportSize = new Vector2(), _viewport = new Vector4(), _depthMaterial = new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), _distanceMaterial = new MeshDistanceMaterial(), _materialCache = {}, _maxTextureSize = capabilities.maxTextureSize;
     const shadowSide = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
@@ -13262,14 +13262,14 @@
     this.needsUpdate = false;
     this.type = PCFShadowMap;
     let _previousType = this.type;
-    this.render = function(lights, scene2, camera2) {
+    this.render = function(lights, scene, camera) {
       if (scope.enabled === false) return;
       if (scope.autoUpdate === false && scope.needsUpdate === false) return;
       if (lights.length === 0) return;
-      const currentRenderTarget = renderer2.getRenderTarget();
-      const activeCubeFace = renderer2.getActiveCubeFace();
-      const activeMipmapLevel = renderer2.getActiveMipmapLevel();
-      const _state = renderer2.state;
+      const currentRenderTarget = renderer.getRenderTarget();
+      const activeCubeFace = renderer.getActiveCubeFace();
+      const activeMipmapLevel = renderer.getActiveMipmapLevel();
+      const _state = renderer.state;
       _state.setBlending(NoBlending);
       _state.buffers.color.setClear(1, 1, 1, 1);
       _state.buffers.depth.setTest(true);
@@ -13309,8 +13309,8 @@
           shadow.map.texture.name = light.name + ".shadowMap";
           shadow.camera.updateProjectionMatrix();
         }
-        renderer2.setRenderTarget(shadow.map);
-        renderer2.clear();
+        renderer.setRenderTarget(shadow.map);
+        renderer.clear();
         const viewportCount = shadow.getViewportCount();
         for (let vp = 0; vp < viewportCount; vp++) {
           const viewport = shadow.getViewport(vp);
@@ -13323,18 +13323,18 @@
           _state.viewport(_viewport);
           shadow.updateMatrices(light, vp);
           _frustum = shadow.getFrustum();
-          renderObject(scene2, camera2, shadow.camera, light, this.type);
+          renderObject(scene, camera, shadow.camera, light, this.type);
         }
         if (shadow.isPointLightShadow !== true && this.type === VSMShadowMap) {
-          VSMPass(shadow, camera2);
+          VSMPass(shadow, camera);
         }
         shadow.needsUpdate = false;
       }
       _previousType = this.type;
       scope.needsUpdate = false;
-      renderer2.setRenderTarget(currentRenderTarget, activeCubeFace, activeMipmapLevel);
+      renderer.setRenderTarget(currentRenderTarget, activeCubeFace, activeMipmapLevel);
     };
-    function VSMPass(shadow, camera2) {
+    function VSMPass(shadow, camera) {
       const geometry = objects.update(fullScreenMesh);
       if (shadowMaterialVertical.defines.VSM_SAMPLES !== shadow.blurSamples) {
         shadowMaterialVertical.defines.VSM_SAMPLES = shadow.blurSamples;
@@ -13348,15 +13348,15 @@
       shadowMaterialVertical.uniforms.shadow_pass.value = shadow.map.texture;
       shadowMaterialVertical.uniforms.resolution.value = shadow.mapSize;
       shadowMaterialVertical.uniforms.radius.value = shadow.radius;
-      renderer2.setRenderTarget(shadow.mapPass);
-      renderer2.clear();
-      renderer2.renderBufferDirect(camera2, null, geometry, shadowMaterialVertical, fullScreenMesh, null);
+      renderer.setRenderTarget(shadow.mapPass);
+      renderer.clear();
+      renderer.renderBufferDirect(camera, null, geometry, shadowMaterialVertical, fullScreenMesh, null);
       shadowMaterialHorizontal.uniforms.shadow_pass.value = shadow.mapPass.texture;
       shadowMaterialHorizontal.uniforms.resolution.value = shadow.mapSize;
       shadowMaterialHorizontal.uniforms.radius.value = shadow.radius;
-      renderer2.setRenderTarget(shadow.map);
-      renderer2.clear();
-      renderer2.renderBufferDirect(camera2, null, geometry, shadowMaterialHorizontal, fullScreenMesh, null);
+      renderer.setRenderTarget(shadow.map);
+      renderer.clear();
+      renderer.renderBufferDirect(camera, null, geometry, shadowMaterialHorizontal, fullScreenMesh, null);
     }
     function getDepthMaterial(object, material, light, type) {
       let result = null;
@@ -13365,7 +13365,7 @@
         result = customMaterial;
       } else {
         result = light.isPointLight === true ? _distanceMaterial : _depthMaterial;
-        if (renderer2.localClippingEnabled && material.clipShadows === true && Array.isArray(material.clippingPlanes) && material.clippingPlanes.length !== 0 || material.displacementMap && material.displacementScale !== 0 || material.alphaMap && material.alphaTest > 0 || material.map && material.alphaTest > 0) {
+        if (renderer.localClippingEnabled && material.clipShadows === true && Array.isArray(material.clippingPlanes) && material.clippingPlanes.length !== 0 || material.displacementMap && material.displacementScale !== 0 || material.alphaMap && material.alphaTest > 0 || material.map && material.alphaTest > 0) {
           const keyA = result.uuid, keyB = material.uuid;
           let materialsForVariant = _materialCache[keyA];
           if (materialsForVariant === void 0) {
@@ -13400,14 +13400,14 @@
       result.wireframeLinewidth = material.wireframeLinewidth;
       result.linewidth = material.linewidth;
       if (light.isPointLight === true && result.isMeshDistanceMaterial === true) {
-        const materialProperties = renderer2.properties.get(result);
+        const materialProperties = renderer.properties.get(result);
         materialProperties.light = light;
       }
       return result;
     }
-    function renderObject(object, camera2, shadowCamera, light, type) {
+    function renderObject(object, camera, shadowCamera, light, type) {
       if (object.visible === false) return;
-      const visible = object.layers.test(camera2.layers);
+      const visible = object.layers.test(camera.layers);
       if (visible && (object.isMesh || object.isLine || object.isPoints)) {
         if ((object.castShadow || object.receiveShadow && type === VSMShadowMap) && (!object.frustumCulled || _frustum.intersectsObject(object))) {
           object.modelViewMatrix.multiplyMatrices(shadowCamera.matrixWorldInverse, object.matrixWorld);
@@ -13420,22 +13420,22 @@
               const groupMaterial = material[group.materialIndex];
               if (groupMaterial && groupMaterial.visible) {
                 const depthMaterial = getDepthMaterial(object, groupMaterial, light, type);
-                object.onBeforeShadow(renderer2, object, camera2, shadowCamera, geometry, depthMaterial, group);
-                renderer2.renderBufferDirect(shadowCamera, null, geometry, depthMaterial, object, group);
-                object.onAfterShadow(renderer2, object, camera2, shadowCamera, geometry, depthMaterial, group);
+                object.onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group);
+                renderer.renderBufferDirect(shadowCamera, null, geometry, depthMaterial, object, group);
+                object.onAfterShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group);
               }
             }
           } else if (material.visible) {
             const depthMaterial = getDepthMaterial(object, material, light, type);
-            object.onBeforeShadow(renderer2, object, camera2, shadowCamera, geometry, depthMaterial, null);
-            renderer2.renderBufferDirect(shadowCamera, null, geometry, depthMaterial, object, null);
-            object.onAfterShadow(renderer2, object, camera2, shadowCamera, geometry, depthMaterial, null);
+            object.onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, null);
+            renderer.renderBufferDirect(shadowCamera, null, geometry, depthMaterial, object, null);
+            object.onAfterShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, null);
           }
         }
       }
       const children = object.children;
       for (let i = 0, l = children.length; i < l; i++) {
-        renderObject(children[i], camera2, shadowCamera, light, type);
+        renderObject(children[i], camera, shadowCamera, light, type);
       }
     }
     function onMaterialDispose(event) {
@@ -15411,9 +15411,9 @@
       return renderTarget.samples > 0 && extensions.has("WEBGL_multisampled_render_to_texture") === true && renderTargetProperties.__useRenderToTexture !== false;
     }
     function updateVideoTexture(texture) {
-      const frame2 = info.render.frame;
-      if (_videoTextures.get(texture) !== frame2) {
-        _videoTextures.set(texture, frame2);
+      const frame = info.render.frame;
+      if (_videoTextures.get(texture) !== frame) {
+        _videoTextures.set(texture, frame);
         texture.update();
       }
     }
@@ -15669,18 +15669,18 @@
       }
       return this;
     }
-    update(inputSource, frame2, referenceSpace) {
+    update(inputSource, frame, referenceSpace) {
       let inputPose = null;
       let gripPose = null;
       let handPose = null;
       const targetRay = this._targetRay;
       const grip = this._grip;
       const hand = this._hand;
-      if (inputSource && frame2.session.visibilityState !== "visible-blurred") {
+      if (inputSource && frame.session.visibilityState !== "visible-blurred") {
         if (hand && inputSource.hand) {
           handPose = true;
           for (const inputjoint of inputSource.hand.values()) {
-            const jointPose = frame2.getJointPose(inputjoint, referenceSpace);
+            const jointPose = frame.getJointPose(inputjoint, referenceSpace);
             const joint = this._getHandJoint(hand, inputjoint);
             if (jointPose !== null) {
               joint.matrix.fromArray(jointPose.transform.matrix);
@@ -15712,7 +15712,7 @@
           }
         } else {
           if (grip !== null && inputSource.gripSpace) {
-            gripPose = frame2.getPose(inputSource.gripSpace, referenceSpace);
+            gripPose = frame.getPose(inputSource.gripSpace, referenceSpace);
             if (gripPose !== null) {
               grip.matrix.fromArray(gripPose.transform.matrix);
               grip.matrix.decompose(grip.position, grip.rotation, grip.scale);
@@ -15733,7 +15733,7 @@
           }
         }
         if (targetRay !== null) {
-          inputPose = frame2.getPose(inputSource.targetRaySpace, referenceSpace);
+          inputPose = frame.getPose(inputSource.targetRaySpace, referenceSpace);
           if (inputPose === null && gripPose !== null) {
             inputPose = gripPose;
           }
@@ -15813,10 +15813,10 @@ void main() {
       this.depthNear = 0;
       this.depthFar = 0;
     }
-    init(renderer2, depthData, renderState) {
+    init(renderer, depthData, renderState) {
       if (this.texture === null) {
         const texture = new Texture();
-        const texProps = renderer2.properties.get(texture);
+        const texProps = renderer.properties.get(texture);
         texProps.__webglTexture = depthData.texture;
         if (depthData.depthNear != renderState.depthNear || depthData.depthFar != renderState.depthFar) {
           this.depthNear = depthData.depthNear;
@@ -15852,7 +15852,7 @@ void main() {
     }
   };
   var WebXRManager = class extends EventDispatcher {
-    constructor(renderer2, gl) {
+    constructor(renderer, gl) {
       super();
       const scope = this;
       let session = null;
@@ -15938,7 +15938,7 @@ void main() {
         _currentDepthNear = null;
         _currentDepthFar = null;
         depthSensing.reset();
-        renderer2.setRenderTarget(initialRenderTarget);
+        renderer.setRenderTarget(initialRenderTarget);
         glBaseLayer = null;
         glProjLayer = null;
         glBinding = null;
@@ -15946,8 +15946,8 @@ void main() {
         newRenderTarget = null;
         animation.stop();
         scope.isPresenting = false;
-        renderer2.setPixelRatio(currentPixelRatio);
-        renderer2.setSize(currentSize.width, currentSize.height, false);
+        renderer.setPixelRatio(currentPixelRatio);
+        renderer.setSize(currentSize.width, currentSize.height, false);
         scope.dispatchEvent({ type: "sessionend" });
       }
       this.setFramebufferScaleFactor = function(value) {
@@ -15983,7 +15983,7 @@ void main() {
       this.setSession = async function(value) {
         session = value;
         if (session !== null) {
-          initialRenderTarget = renderer2.getRenderTarget();
+          initialRenderTarget = renderer.getRenderTarget();
           session.addEventListener("select", onSessionEvent);
           session.addEventListener("selectstart", onSessionEvent);
           session.addEventListener("selectend", onSessionEvent);
@@ -15995,8 +15995,8 @@ void main() {
           if (attributes.xrCompatible !== true) {
             await gl.makeXRCompatible();
           }
-          currentPixelRatio = renderer2.getPixelRatio();
-          renderer2.getSize(currentSize);
+          currentPixelRatio = renderer.getPixelRatio();
+          renderer.getSize(currentSize);
           if (session.renderState.layers === void 0) {
             const layerInit = {
               antialias: attributes.antialias,
@@ -16007,15 +16007,15 @@ void main() {
             };
             glBaseLayer = new XRWebGLLayer(session, gl, layerInit);
             session.updateRenderState({ baseLayer: glBaseLayer });
-            renderer2.setPixelRatio(1);
-            renderer2.setSize(glBaseLayer.framebufferWidth, glBaseLayer.framebufferHeight, false);
+            renderer.setPixelRatio(1);
+            renderer.setSize(glBaseLayer.framebufferWidth, glBaseLayer.framebufferHeight, false);
             newRenderTarget = new WebGLRenderTarget(
               glBaseLayer.framebufferWidth,
               glBaseLayer.framebufferHeight,
               {
                 format: RGBAFormat,
                 type: UnsignedByteType,
-                colorSpace: renderer2.outputColorSpace,
+                colorSpace: renderer.outputColorSpace,
                 stencilBuffer: attributes.stencil
               }
             );
@@ -16036,8 +16036,8 @@ void main() {
             glBinding = new XRWebGLBinding(session, gl);
             glProjLayer = glBinding.createProjectionLayer(projectionlayerInit);
             session.updateRenderState({ layers: [glProjLayer] });
-            renderer2.setPixelRatio(1);
-            renderer2.setSize(glProjLayer.textureWidth, glProjLayer.textureHeight, false);
+            renderer.setPixelRatio(1);
+            renderer.setSize(glProjLayer.textureWidth, glProjLayer.textureHeight, false);
             newRenderTarget = new WebGLRenderTarget(
               glProjLayer.textureWidth,
               glProjLayer.textureHeight,
@@ -16046,7 +16046,7 @@ void main() {
                 type: UnsignedByteType,
                 depthTexture: new DepthTexture(glProjLayer.textureWidth, glProjLayer.textureHeight, depthType, void 0, void 0, void 0, void 0, void 0, void 0, depthFormat),
                 stencilBuffer: attributes.stencil,
-                colorSpace: renderer2.outputColorSpace,
+                colorSpace: renderer.outputColorSpace,
                 samples: attributes.antialias ? 4 : 0,
                 resolveDepthBuffer: glProjLayer.ignoreDepthValues === false
               }
@@ -16104,7 +16104,7 @@ void main() {
       }
       const cameraLPos = new Vector3();
       const cameraRPos = new Vector3();
-      function setProjectionFromUnion(camera2, cameraL2, cameraR2) {
+      function setProjectionFromUnion(camera, cameraL2, cameraR2) {
         cameraLPos.setFromMatrixPosition(cameraL2.matrixWorld);
         cameraRPos.setFromMatrixPosition(cameraR2.matrixWorld);
         const ipd = cameraLPos.distanceTo(cameraRPos);
@@ -16120,14 +16120,14 @@ void main() {
         const right = near * rightFov;
         const zOffset = ipd / (-leftFov + rightFov);
         const xOffset = zOffset * -leftFov;
-        cameraL2.matrixWorld.decompose(camera2.position, camera2.quaternion, camera2.scale);
-        camera2.translateX(xOffset);
-        camera2.translateZ(zOffset);
-        camera2.matrixWorld.compose(camera2.position, camera2.quaternion, camera2.scale);
-        camera2.matrixWorldInverse.copy(camera2.matrixWorld).invert();
+        cameraL2.matrixWorld.decompose(camera.position, camera.quaternion, camera.scale);
+        camera.translateX(xOffset);
+        camera.translateZ(zOffset);
+        camera.matrixWorld.compose(camera.position, camera.quaternion, camera.scale);
+        camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
         if (projL[10] === -1) {
-          camera2.projectionMatrix.copy(cameraL2.projectionMatrix);
-          camera2.projectionMatrixInverse.copy(cameraL2.projectionMatrixInverse);
+          camera.projectionMatrix.copy(cameraL2.projectionMatrix);
+          camera.projectionMatrixInverse.copy(cameraL2.projectionMatrixInverse);
         } else {
           const near2 = near + zOffset;
           const far2 = far + zOffset;
@@ -16135,22 +16135,22 @@ void main() {
           const right2 = right + (ipd - xOffset);
           const top2 = topFov * far / far2 * near2;
           const bottom2 = bottomFov * far / far2 * near2;
-          camera2.projectionMatrix.makePerspective(left2, right2, top2, bottom2, near2, far2);
-          camera2.projectionMatrixInverse.copy(camera2.projectionMatrix).invert();
+          camera.projectionMatrix.makePerspective(left2, right2, top2, bottom2, near2, far2);
+          camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         }
       }
-      function updateCamera(camera2, parent) {
+      function updateCamera(camera, parent) {
         if (parent === null) {
-          camera2.matrixWorld.copy(camera2.matrix);
+          camera.matrixWorld.copy(camera.matrix);
         } else {
-          camera2.matrixWorld.multiplyMatrices(parent.matrixWorld, camera2.matrix);
+          camera.matrixWorld.multiplyMatrices(parent.matrixWorld, camera.matrix);
         }
-        camera2.matrixWorldInverse.copy(camera2.matrixWorld).invert();
+        camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
       }
-      this.updateCamera = function(camera2) {
+      this.updateCamera = function(camera) {
         if (session === null) return;
-        let depthNear = camera2.near;
-        let depthFar = camera2.far;
+        let depthNear = camera.near;
+        let depthFar = camera.far;
         if (depthSensing.texture !== null) {
           if (depthSensing.depthNear > 0) depthNear = depthSensing.depthNear;
           if (depthSensing.depthFar > 0) depthFar = depthSensing.depthFar;
@@ -16165,10 +16165,10 @@ void main() {
           _currentDepthNear = cameraXR.near;
           _currentDepthFar = cameraXR.far;
         }
-        cameraL.layers.mask = camera2.layers.mask | 2;
-        cameraR.layers.mask = camera2.layers.mask | 4;
+        cameraL.layers.mask = camera.layers.mask | 2;
+        cameraR.layers.mask = camera.layers.mask | 4;
         cameraXR.layers.mask = cameraL.layers.mask | cameraR.layers.mask;
-        const parent = camera2.parent;
+        const parent = camera.parent;
         const cameras2 = cameraXR.cameras;
         updateCamera(cameraXR, parent);
         for (let i = 0; i < cameras2.length; i++) {
@@ -16179,23 +16179,23 @@ void main() {
         } else {
           cameraXR.projectionMatrix.copy(cameraL.projectionMatrix);
         }
-        updateUserCamera(camera2, cameraXR, parent);
+        updateUserCamera(camera, cameraXR, parent);
       };
-      function updateUserCamera(camera2, cameraXR2, parent) {
+      function updateUserCamera(camera, cameraXR2, parent) {
         if (parent === null) {
-          camera2.matrix.copy(cameraXR2.matrixWorld);
+          camera.matrix.copy(cameraXR2.matrixWorld);
         } else {
-          camera2.matrix.copy(parent.matrixWorld);
-          camera2.matrix.invert();
-          camera2.matrix.multiply(cameraXR2.matrixWorld);
+          camera.matrix.copy(parent.matrixWorld);
+          camera.matrix.invert();
+          camera.matrix.multiply(cameraXR2.matrixWorld);
         }
-        camera2.matrix.decompose(camera2.position, camera2.quaternion, camera2.scale);
-        camera2.updateMatrixWorld(true);
-        camera2.projectionMatrix.copy(cameraXR2.projectionMatrix);
-        camera2.projectionMatrixInverse.copy(cameraXR2.projectionMatrixInverse);
-        if (camera2.isPerspectiveCamera) {
-          camera2.fov = RAD2DEG * 2 * Math.atan(1 / camera2.projectionMatrix.elements[5]);
-          camera2.zoom = 1;
+        camera.matrix.decompose(camera.position, camera.quaternion, camera.scale);
+        camera.updateMatrixWorld(true);
+        camera.projectionMatrix.copy(cameraXR2.projectionMatrix);
+        camera.projectionMatrixInverse.copy(cameraXR2.projectionMatrixInverse);
+        if (camera.isPerspectiveCamera) {
+          camera.fov = RAD2DEG * 2 * Math.atan(1 / camera.projectionMatrix.elements[5]);
+          camera.zoom = 1;
         }
       }
       this.getCamera = function() {
@@ -16223,14 +16223,14 @@ void main() {
         return depthSensing.getMesh(cameraXR);
       };
       let onAnimationFrameCallback = null;
-      function onAnimationFrame(time, frame2) {
-        pose = frame2.getViewerPose(customReferenceSpace || referenceSpace);
-        xrFrame = frame2;
+      function onAnimationFrame(time, frame) {
+        pose = frame.getViewerPose(customReferenceSpace || referenceSpace);
+        xrFrame = frame;
         if (pose !== null) {
           const views = pose.views;
           if (glBaseLayer !== null) {
-            renderer2.setRenderTargetFramebuffer(newRenderTarget, glBaseLayer.framebuffer);
-            renderer2.setRenderTarget(newRenderTarget);
+            renderer.setRenderTargetFramebuffer(newRenderTarget, glBaseLayer.framebuffer);
+            renderer.setRenderTarget(newRenderTarget);
           }
           let cameraXRNeedsUpdate = false;
           if (views.length !== cameraXR.cameras.length) {
@@ -16238,47 +16238,47 @@ void main() {
             cameraXRNeedsUpdate = true;
           }
           for (let i = 0; i < views.length; i++) {
-            const view2 = views[i];
+            const view = views[i];
             let viewport = null;
             if (glBaseLayer !== null) {
-              viewport = glBaseLayer.getViewport(view2);
+              viewport = glBaseLayer.getViewport(view);
             } else {
-              const glSubImage = glBinding.getViewSubImage(glProjLayer, view2);
+              const glSubImage = glBinding.getViewSubImage(glProjLayer, view);
               viewport = glSubImage.viewport;
               if (i === 0) {
-                renderer2.setRenderTargetTextures(
+                renderer.setRenderTargetTextures(
                   newRenderTarget,
                   glSubImage.colorTexture,
                   glProjLayer.ignoreDepthValues ? void 0 : glSubImage.depthStencilTexture
                 );
-                renderer2.setRenderTarget(newRenderTarget);
+                renderer.setRenderTarget(newRenderTarget);
               }
             }
-            let camera2 = cameras[i];
-            if (camera2 === void 0) {
-              camera2 = new PerspectiveCamera();
-              camera2.layers.enable(i);
-              camera2.viewport = new Vector4();
-              cameras[i] = camera2;
+            let camera = cameras[i];
+            if (camera === void 0) {
+              camera = new PerspectiveCamera();
+              camera.layers.enable(i);
+              camera.viewport = new Vector4();
+              cameras[i] = camera;
             }
-            camera2.matrix.fromArray(view2.transform.matrix);
-            camera2.matrix.decompose(camera2.position, camera2.quaternion, camera2.scale);
-            camera2.projectionMatrix.fromArray(view2.projectionMatrix);
-            camera2.projectionMatrixInverse.copy(camera2.projectionMatrix).invert();
-            camera2.viewport.set(viewport.x, viewport.y, viewport.width, viewport.height);
+            camera.matrix.fromArray(view.transform.matrix);
+            camera.matrix.decompose(camera.position, camera.quaternion, camera.scale);
+            camera.projectionMatrix.fromArray(view.projectionMatrix);
+            camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+            camera.viewport.set(viewport.x, viewport.y, viewport.width, viewport.height);
             if (i === 0) {
-              cameraXR.matrix.copy(camera2.matrix);
+              cameraXR.matrix.copy(camera.matrix);
               cameraXR.matrix.decompose(cameraXR.position, cameraXR.quaternion, cameraXR.scale);
             }
             if (cameraXRNeedsUpdate === true) {
-              cameraXR.cameras.push(camera2);
+              cameraXR.cameras.push(camera);
             }
           }
           const enabledFeatures = session.enabledFeatures;
           if (enabledFeatures && enabledFeatures.includes("depth-sensing")) {
             const depthData = glBinding.getDepthInformation(views[0]);
             if (depthData && depthData.isValid && depthData.texture) {
-              depthSensing.init(renderer2, depthData, session.renderState);
+              depthSensing.init(renderer, depthData, session.renderState);
             }
           }
         }
@@ -16286,12 +16286,12 @@ void main() {
           const inputSource = controllerInputSources[i];
           const controller = controllers[i];
           if (inputSource !== null && controller !== void 0) {
-            controller.update(inputSource, frame2, customReferenceSpace || referenceSpace);
+            controller.update(inputSource, frame, customReferenceSpace || referenceSpace);
           }
         }
-        if (onAnimationFrameCallback) onAnimationFrameCallback(time, frame2);
-        if (frame2.detectedPlanes) {
-          scope.dispatchEvent({ type: "planesdetected", data: frame2 });
+        if (onAnimationFrameCallback) onAnimationFrameCallback(time, frame);
+        if (frame.detectedPlanes) {
+          scope.dispatchEvent({ type: "planesdetected", data: frame });
         }
         xrFrame = null;
       }
@@ -16306,7 +16306,7 @@ void main() {
   };
   var _e1 = /* @__PURE__ */ new Euler();
   var _m1 = /* @__PURE__ */ new Matrix4();
-  function WebGLMaterials(renderer2, properties) {
+  function WebGLMaterials(renderer, properties) {
     function refreshTransformUniform(map, uniform) {
       if (map.matrixAutoUpdate === true) {
         map.updateMatrix();
@@ -16314,7 +16314,7 @@ void main() {
       uniform.value.copy(map.matrix);
     }
     function refreshFogUniforms(uniforms, fog) {
-      fog.color.getRGB(uniforms.fogColor.value, getUnlitUniformColorSpace(renderer2));
+      fog.color.getRGB(uniforms.fogColor.value, getUnlitUniformColorSpace(renderer));
       if (fog.isFog) {
         uniforms.fogNear.value = fog.near;
         uniforms.fogFar.value = fog.far;
@@ -16634,10 +16634,10 @@ void main() {
       }
       const webglProgram = program.program;
       state.updateUBOMapping(uniformsGroup, webglProgram);
-      const frame2 = info.render.frame;
-      if (updateList[uniformsGroup.id] !== frame2) {
+      const frame = info.render.frame;
+      if (updateList[uniformsGroup.id] !== frame) {
         updateBufferData(uniformsGroup);
-        updateList[uniformsGroup.id] = frame2;
+        updateList[uniformsGroup.id] = frame;
       }
     }
     function createBuffer(uniformsGroup) {
@@ -17195,10 +17195,10 @@ void main() {
           }
         }
       }
-      this.renderBufferDirect = function(camera2, scene2, geometry, material, object, group) {
-        if (scene2 === null) scene2 = _emptyScene;
+      this.renderBufferDirect = function(camera, scene, geometry, material, object, group) {
+        if (scene === null) scene = _emptyScene;
         const frontFaceCW = object.isMesh && object.matrixWorld.determinant() < 0;
-        const program = setProgram(camera2, scene2, geometry, material, object);
+        const program = setProgram(camera, scene, geometry, material, object);
         state.setMaterial(material, frontFaceCW);
         let index = geometry.index;
         let rangeFactor = 1;
@@ -17226,38 +17226,38 @@ void main() {
         if (drawCount < 0 || drawCount === Infinity) return;
         bindingStates.setup(object, material, program, geometry, index);
         let attribute;
-        let renderer2 = bufferRenderer;
+        let renderer = bufferRenderer;
         if (index !== null) {
           attribute = attributes.get(index);
-          renderer2 = indexedBufferRenderer;
-          renderer2.setIndex(attribute);
+          renderer = indexedBufferRenderer;
+          renderer.setIndex(attribute);
         }
         if (object.isMesh) {
           if (material.wireframe === true) {
             state.setLineWidth(material.wireframeLinewidth * getTargetPixelRatio());
-            renderer2.setMode(_gl.LINES);
+            renderer.setMode(_gl.LINES);
           } else {
-            renderer2.setMode(_gl.TRIANGLES);
+            renderer.setMode(_gl.TRIANGLES);
           }
         } else if (object.isLine) {
           let lineWidth = material.linewidth;
           if (lineWidth === void 0) lineWidth = 1;
           state.setLineWidth(lineWidth * getTargetPixelRatio());
           if (object.isLineSegments) {
-            renderer2.setMode(_gl.LINES);
+            renderer.setMode(_gl.LINES);
           } else if (object.isLineLoop) {
-            renderer2.setMode(_gl.LINE_LOOP);
+            renderer.setMode(_gl.LINE_LOOP);
           } else {
-            renderer2.setMode(_gl.LINE_STRIP);
+            renderer.setMode(_gl.LINE_STRIP);
           }
         } else if (object.isPoints) {
-          renderer2.setMode(_gl.POINTS);
+          renderer.setMode(_gl.POINTS);
         } else if (object.isSprite) {
-          renderer2.setMode(_gl.TRIANGLES);
+          renderer.setMode(_gl.TRIANGLES);
         }
         if (object.isBatchedMesh) {
           if (object._multiDrawInstances !== null) {
-            renderer2.renderMultiDrawInstances(object._multiDrawStarts, object._multiDrawCounts, object._multiDrawCount, object._multiDrawInstances);
+            renderer.renderMultiDrawInstances(object._multiDrawStarts, object._multiDrawCounts, object._multiDrawCount, object._multiDrawInstances);
           } else {
             if (!extensions.get("WEBGL_multi_draw")) {
               const starts = object._multiDrawStarts;
@@ -17267,51 +17267,51 @@ void main() {
               const uniforms = properties.get(material).currentProgram.getUniforms();
               for (let i = 0; i < drawCount2; i++) {
                 uniforms.setValue(_gl, "_gl_DrawID", i);
-                renderer2.render(starts[i] / bytesPerElement, counts[i]);
+                renderer.render(starts[i] / bytesPerElement, counts[i]);
               }
             } else {
-              renderer2.renderMultiDraw(object._multiDrawStarts, object._multiDrawCounts, object._multiDrawCount);
+              renderer.renderMultiDraw(object._multiDrawStarts, object._multiDrawCounts, object._multiDrawCount);
             }
           }
         } else if (object.isInstancedMesh) {
-          renderer2.renderInstances(drawStart, drawCount, object.count);
+          renderer.renderInstances(drawStart, drawCount, object.count);
         } else if (geometry.isInstancedBufferGeometry) {
           const maxInstanceCount = geometry._maxInstanceCount !== void 0 ? geometry._maxInstanceCount : Infinity;
           const instanceCount = Math.min(geometry.instanceCount, maxInstanceCount);
-          renderer2.renderInstances(drawStart, drawCount, instanceCount);
+          renderer.renderInstances(drawStart, drawCount, instanceCount);
         } else {
-          renderer2.render(drawStart, drawCount);
+          renderer.render(drawStart, drawCount);
         }
       };
-      function prepareMaterial(material, scene2, object) {
+      function prepareMaterial(material, scene, object) {
         if (material.transparent === true && material.side === DoubleSide && material.forceSinglePass === false) {
           material.side = BackSide;
           material.needsUpdate = true;
-          getProgram(material, scene2, object);
+          getProgram(material, scene, object);
           material.side = FrontSide;
           material.needsUpdate = true;
-          getProgram(material, scene2, object);
+          getProgram(material, scene, object);
           material.side = DoubleSide;
         } else {
-          getProgram(material, scene2, object);
+          getProgram(material, scene, object);
         }
       }
-      this.compile = function(scene2, camera2, targetScene = null) {
-        if (targetScene === null) targetScene = scene2;
+      this.compile = function(scene, camera, targetScene = null) {
+        if (targetScene === null) targetScene = scene;
         currentRenderState = renderStates.get(targetScene);
-        currentRenderState.init(camera2);
+        currentRenderState.init(camera);
         renderStateStack.push(currentRenderState);
         targetScene.traverseVisible(function(object) {
-          if (object.isLight && object.layers.test(camera2.layers)) {
+          if (object.isLight && object.layers.test(camera.layers)) {
             currentRenderState.pushLight(object);
             if (object.castShadow) {
               currentRenderState.pushShadow(object);
             }
           }
         });
-        if (scene2 !== targetScene) {
-          scene2.traverseVisible(function(object) {
-            if (object.isLight && object.layers.test(camera2.layers)) {
+        if (scene !== targetScene) {
+          scene.traverseVisible(function(object) {
+            if (object.isLight && object.layers.test(camera.layers)) {
               currentRenderState.pushLight(object);
               if (object.castShadow) {
                 currentRenderState.pushShadow(object);
@@ -17321,7 +17321,7 @@ void main() {
         }
         currentRenderState.setupLights();
         const materials2 = /* @__PURE__ */ new Set();
-        scene2.traverse(function(object) {
+        scene.traverse(function(object) {
           if (!(object.isMesh || object.isPoints || object.isLine || object.isSprite)) {
             return;
           }
@@ -17343,8 +17343,8 @@ void main() {
         currentRenderState = null;
         return materials2;
       };
-      this.compileAsync = function(scene2, camera2, targetScene = null) {
-        const materials2 = this.compile(scene2, camera2, targetScene);
+      this.compileAsync = function(scene, camera, targetScene = null) {
+        const materials2 = this.compile(scene, camera, targetScene);
         return new Promise((resolve) => {
           function checkMaterialsReady() {
             materials2.forEach(function(material) {
@@ -17355,7 +17355,7 @@ void main() {
               }
             });
             if (materials2.size === 0) {
-              resolve(scene2);
+              resolve(scene);
               return;
             }
             setTimeout(checkMaterialsReady, 10);
@@ -17387,76 +17387,76 @@ void main() {
       };
       xr.addEventListener("sessionstart", onXRSessionStart);
       xr.addEventListener("sessionend", onXRSessionEnd);
-      this.render = function(scene2, camera2) {
-        if (camera2 !== void 0 && camera2.isCamera !== true) {
+      this.render = function(scene, camera) {
+        if (camera !== void 0 && camera.isCamera !== true) {
           console.error("THREE.WebGLRenderer.render: camera is not an instance of THREE.Camera.");
           return;
         }
         if (_isContextLost === true) return;
-        if (scene2.matrixWorldAutoUpdate === true) scene2.updateMatrixWorld();
-        if (camera2.parent === null && camera2.matrixWorldAutoUpdate === true) camera2.updateMatrixWorld();
+        if (scene.matrixWorldAutoUpdate === true) scene.updateMatrixWorld();
+        if (camera.parent === null && camera.matrixWorldAutoUpdate === true) camera.updateMatrixWorld();
         if (xr.enabled === true && xr.isPresenting === true) {
-          if (xr.cameraAutoUpdate === true) xr.updateCamera(camera2);
-          camera2 = xr.getCamera();
+          if (xr.cameraAutoUpdate === true) xr.updateCamera(camera);
+          camera = xr.getCamera();
         }
-        if (scene2.isScene === true) scene2.onBeforeRender(_this, scene2, camera2, _currentRenderTarget);
-        currentRenderState = renderStates.get(scene2, renderStateStack.length);
-        currentRenderState.init(camera2);
+        if (scene.isScene === true) scene.onBeforeRender(_this, scene, camera, _currentRenderTarget);
+        currentRenderState = renderStates.get(scene, renderStateStack.length);
+        currentRenderState.init(camera);
         renderStateStack.push(currentRenderState);
-        _projScreenMatrix.multiplyMatrices(camera2.projectionMatrix, camera2.matrixWorldInverse);
+        _projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         _frustum.setFromProjectionMatrix(_projScreenMatrix);
         _localClippingEnabled = this.localClippingEnabled;
         _clippingEnabled = clipping.init(this.clippingPlanes, _localClippingEnabled);
-        currentRenderList = renderLists.get(scene2, renderListStack.length);
+        currentRenderList = renderLists.get(scene, renderListStack.length);
         currentRenderList.init();
         renderListStack.push(currentRenderList);
         if (xr.enabled === true && xr.isPresenting === true) {
           const depthSensingMesh = _this.xr.getDepthSensingMesh();
           if (depthSensingMesh !== null) {
-            projectObject(depthSensingMesh, camera2, -Infinity, _this.sortObjects);
+            projectObject(depthSensingMesh, camera, -Infinity, _this.sortObjects);
           }
         }
-        projectObject(scene2, camera2, 0, _this.sortObjects);
+        projectObject(scene, camera, 0, _this.sortObjects);
         currentRenderList.finish();
         if (_this.sortObjects === true) {
           currentRenderList.sort(_opaqueSort, _transparentSort);
         }
         _renderBackground = xr.enabled === false || xr.isPresenting === false || xr.hasDepthSensing() === false;
         if (_renderBackground) {
-          background.addToRenderList(currentRenderList, scene2);
+          background.addToRenderList(currentRenderList, scene);
         }
         this.info.render.frame++;
         if (_clippingEnabled === true) clipping.beginShadows();
         const shadowsArray = currentRenderState.state.shadowsArray;
-        shadowMap.render(shadowsArray, scene2, camera2);
+        shadowMap.render(shadowsArray, scene, camera);
         if (_clippingEnabled === true) clipping.endShadows();
         if (this.info.autoReset === true) this.info.reset();
         const opaqueObjects = currentRenderList.opaque;
         const transmissiveObjects = currentRenderList.transmissive;
         currentRenderState.setupLights();
-        if (camera2.isArrayCamera) {
-          const cameras = camera2.cameras;
+        if (camera.isArrayCamera) {
+          const cameras = camera.cameras;
           if (transmissiveObjects.length > 0) {
             for (let i = 0, l = cameras.length; i < l; i++) {
-              const camera22 = cameras[i];
-              renderTransmissionPass(opaqueObjects, transmissiveObjects, scene2, camera22);
+              const camera2 = cameras[i];
+              renderTransmissionPass(opaqueObjects, transmissiveObjects, scene, camera2);
             }
           }
-          if (_renderBackground) background.render(scene2);
+          if (_renderBackground) background.render(scene);
           for (let i = 0, l = cameras.length; i < l; i++) {
-            const camera22 = cameras[i];
-            renderScene(currentRenderList, scene2, camera22, camera22.viewport);
+            const camera2 = cameras[i];
+            renderScene(currentRenderList, scene, camera2, camera2.viewport);
           }
         } else {
-          if (transmissiveObjects.length > 0) renderTransmissionPass(opaqueObjects, transmissiveObjects, scene2, camera2);
-          if (_renderBackground) background.render(scene2);
-          renderScene(currentRenderList, scene2, camera2);
+          if (transmissiveObjects.length > 0) renderTransmissionPass(opaqueObjects, transmissiveObjects, scene, camera);
+          if (_renderBackground) background.render(scene);
+          renderScene(currentRenderList, scene, camera);
         }
         if (_currentRenderTarget !== null) {
           textures.updateMultisampleRenderTarget(_currentRenderTarget);
           textures.updateRenderTargetMipmap(_currentRenderTarget);
         }
-        if (scene2.isScene === true) scene2.onAfterRender(_this, scene2, camera2);
+        if (scene.isScene === true) scene.onAfterRender(_this, scene, camera);
         bindingStates.resetDefaultState();
         _currentMaterialId = -1;
         _currentCamera = null;
@@ -17474,14 +17474,14 @@ void main() {
           currentRenderList = null;
         }
       };
-      function projectObject(object, camera2, groupOrder, sortObjects) {
+      function projectObject(object, camera, groupOrder, sortObjects) {
         if (object.visible === false) return;
-        const visible = object.layers.test(camera2.layers);
+        const visible = object.layers.test(camera.layers);
         if (visible) {
           if (object.isGroup) {
             groupOrder = object.renderOrder;
           } else if (object.isLOD) {
-            if (object.autoUpdate === true) object.update(camera2);
+            if (object.autoUpdate === true) object.update(camera);
           } else if (object.isLight) {
             currentRenderState.pushLight(object);
             if (object.castShadow) {
@@ -17529,31 +17529,31 @@ void main() {
         }
         const children = object.children;
         for (let i = 0, l = children.length; i < l; i++) {
-          projectObject(children[i], camera2, groupOrder, sortObjects);
+          projectObject(children[i], camera, groupOrder, sortObjects);
         }
       }
-      function renderScene(currentRenderList2, scene2, camera2, viewport) {
+      function renderScene(currentRenderList2, scene, camera, viewport) {
         const opaqueObjects = currentRenderList2.opaque;
         const transmissiveObjects = currentRenderList2.transmissive;
         const transparentObjects = currentRenderList2.transparent;
-        currentRenderState.setupLightsView(camera2);
-        if (_clippingEnabled === true) clipping.setGlobalState(_this.clippingPlanes, camera2);
+        currentRenderState.setupLightsView(camera);
+        if (_clippingEnabled === true) clipping.setGlobalState(_this.clippingPlanes, camera);
         if (viewport) state.viewport(_currentViewport.copy(viewport));
-        if (opaqueObjects.length > 0) renderObjects(opaqueObjects, scene2, camera2);
-        if (transmissiveObjects.length > 0) renderObjects(transmissiveObjects, scene2, camera2);
-        if (transparentObjects.length > 0) renderObjects(transparentObjects, scene2, camera2);
+        if (opaqueObjects.length > 0) renderObjects(opaqueObjects, scene, camera);
+        if (transmissiveObjects.length > 0) renderObjects(transmissiveObjects, scene, camera);
+        if (transparentObjects.length > 0) renderObjects(transparentObjects, scene, camera);
         state.buffers.depth.setTest(true);
         state.buffers.depth.setMask(true);
         state.buffers.color.setMask(true);
         state.setPolygonOffset(false);
       }
-      function renderTransmissionPass(opaqueObjects, transmissiveObjects, scene2, camera2) {
-        const overrideMaterial = scene2.isScene === true ? scene2.overrideMaterial : null;
+      function renderTransmissionPass(opaqueObjects, transmissiveObjects, scene, camera) {
+        const overrideMaterial = scene.isScene === true ? scene.overrideMaterial : null;
         if (overrideMaterial !== null) {
           return;
         }
-        if (currentRenderState.state.transmissionRenderTarget[camera2.id] === void 0) {
-          currentRenderState.state.transmissionRenderTarget[camera2.id] = new WebGLRenderTarget(1, 1, {
+        if (currentRenderState.state.transmissionRenderTarget[camera.id] === void 0) {
+          currentRenderState.state.transmissionRenderTarget[camera.id] = new WebGLRenderTarget(1, 1, {
             generateMipmaps: true,
             type: extensions.has("EXT_color_buffer_half_float") || extensions.has("EXT_color_buffer_float") ? HalfFloatType : UnsignedByteType,
             minFilter: LinearMipmapLinearFilter,
@@ -17564,8 +17564,8 @@ void main() {
             colorSpace: ColorManagement.workingColorSpace
           });
         }
-        const transmissionRenderTarget = currentRenderState.state.transmissionRenderTarget[camera2.id];
-        const activeViewport = camera2.viewport || _currentViewport;
+        const transmissionRenderTarget = currentRenderState.state.transmissionRenderTarget[camera.id];
+        const activeViewport = camera.viewport || _currentViewport;
         transmissionRenderTarget.setSize(activeViewport.z, activeViewport.w);
         const currentRenderTarget = _this.getRenderTarget();
         _this.setRenderTarget(transmissionRenderTarget);
@@ -17573,14 +17573,14 @@ void main() {
         _currentClearAlpha = _this.getClearAlpha();
         if (_currentClearAlpha < 1) _this.setClearColor(16777215, 0.5);
         _this.clear();
-        if (_renderBackground) background.render(scene2);
+        if (_renderBackground) background.render(scene);
         const currentToneMapping = _this.toneMapping;
         _this.toneMapping = NoToneMapping;
-        const currentCameraViewport = camera2.viewport;
-        if (camera2.viewport !== void 0) camera2.viewport = void 0;
-        currentRenderState.setupLightsView(camera2);
-        if (_clippingEnabled === true) clipping.setGlobalState(_this.clippingPlanes, camera2);
-        renderObjects(opaqueObjects, scene2, camera2);
+        const currentCameraViewport = camera.viewport;
+        if (camera.viewport !== void 0) camera.viewport = void 0;
+        currentRenderState.setupLightsView(camera);
+        if (_clippingEnabled === true) clipping.setGlobalState(_this.clippingPlanes, camera);
+        renderObjects(opaqueObjects, scene, camera);
         textures.updateMultisampleRenderTarget(transmissionRenderTarget);
         textures.updateRenderTargetMipmap(transmissionRenderTarget);
         if (extensions.has("WEBGL_multisampled_render_to_texture") === false) {
@@ -17591,11 +17591,11 @@ void main() {
             const geometry = renderItem.geometry;
             const material = renderItem.material;
             const group = renderItem.group;
-            if (material.side === DoubleSide && object.layers.test(camera2.layers)) {
+            if (material.side === DoubleSide && object.layers.test(camera.layers)) {
               const currentSide = material.side;
               material.side = BackSide;
               material.needsUpdate = true;
-              renderObject(object, scene2, camera2, geometry, material, group);
+              renderObject(object, scene, camera, geometry, material, group);
               material.side = currentSide;
               material.needsUpdate = true;
               renderTargetNeedsUpdate = true;
@@ -17608,53 +17608,53 @@ void main() {
         }
         _this.setRenderTarget(currentRenderTarget);
         _this.setClearColor(_currentClearColor, _currentClearAlpha);
-        if (currentCameraViewport !== void 0) camera2.viewport = currentCameraViewport;
+        if (currentCameraViewport !== void 0) camera.viewport = currentCameraViewport;
         _this.toneMapping = currentToneMapping;
       }
-      function renderObjects(renderList, scene2, camera2) {
-        const overrideMaterial = scene2.isScene === true ? scene2.overrideMaterial : null;
+      function renderObjects(renderList, scene, camera) {
+        const overrideMaterial = scene.isScene === true ? scene.overrideMaterial : null;
         for (let i = 0, l = renderList.length; i < l; i++) {
           const renderItem = renderList[i];
           const object = renderItem.object;
           const geometry = renderItem.geometry;
           const material = overrideMaterial === null ? renderItem.material : overrideMaterial;
           const group = renderItem.group;
-          if (object.layers.test(camera2.layers)) {
-            renderObject(object, scene2, camera2, geometry, material, group);
+          if (object.layers.test(camera.layers)) {
+            renderObject(object, scene, camera, geometry, material, group);
           }
         }
       }
-      function renderObject(object, scene2, camera2, geometry, material, group) {
-        object.onBeforeRender(_this, scene2, camera2, geometry, material, group);
-        object.modelViewMatrix.multiplyMatrices(camera2.matrixWorldInverse, object.matrixWorld);
+      function renderObject(object, scene, camera, geometry, material, group) {
+        object.onBeforeRender(_this, scene, camera, geometry, material, group);
+        object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
         object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
-        material.onBeforeRender(_this, scene2, camera2, geometry, object, group);
+        material.onBeforeRender(_this, scene, camera, geometry, object, group);
         if (material.transparent === true && material.side === DoubleSide && material.forceSinglePass === false) {
           material.side = BackSide;
           material.needsUpdate = true;
-          _this.renderBufferDirect(camera2, scene2, geometry, material, object, group);
+          _this.renderBufferDirect(camera, scene, geometry, material, object, group);
           material.side = FrontSide;
           material.needsUpdate = true;
-          _this.renderBufferDirect(camera2, scene2, geometry, material, object, group);
+          _this.renderBufferDirect(camera, scene, geometry, material, object, group);
           material.side = DoubleSide;
         } else {
-          _this.renderBufferDirect(camera2, scene2, geometry, material, object, group);
+          _this.renderBufferDirect(camera, scene, geometry, material, object, group);
         }
-        object.onAfterRender(_this, scene2, camera2, geometry, material, group);
+        object.onAfterRender(_this, scene, camera, geometry, material, group);
       }
-      function getProgram(material, scene2, object) {
-        if (scene2.isScene !== true) scene2 = _emptyScene;
+      function getProgram(material, scene, object) {
+        if (scene.isScene !== true) scene = _emptyScene;
         const materialProperties = properties.get(material);
         const lights = currentRenderState.state.lights;
         const shadowsArray = currentRenderState.state.shadowsArray;
         const lightsStateVersion = lights.state.version;
-        const parameters2 = programCache.getParameters(material, lights.state, shadowsArray, scene2, object);
+        const parameters2 = programCache.getParameters(material, lights.state, shadowsArray, scene, object);
         const programCacheKey = programCache.getProgramCacheKey(parameters2);
         let programs = materialProperties.programs;
-        materialProperties.environment = material.isMeshStandardMaterial ? scene2.environment : null;
-        materialProperties.fog = scene2.fog;
+        materialProperties.environment = material.isMeshStandardMaterial ? scene.environment : null;
+        materialProperties.fog = scene.fog;
         materialProperties.envMap = (material.isMeshStandardMaterial ? cubeuvmaps : cubemaps).get(material.envMap || materialProperties.environment);
-        materialProperties.envMapRotation = materialProperties.environment !== null && material.envMap === null ? scene2.environmentRotation : material.envMapRotation;
+        materialProperties.envMapRotation = materialProperties.environment !== null && material.envMap === null ? scene.environmentRotation : material.envMapRotation;
         if (programs === void 0) {
           material.addEventListener("dispose", onMaterialDispose);
           programs = /* @__PURE__ */ new Map();
@@ -17731,11 +17731,11 @@ void main() {
         materialProperties.vertexTangents = parameters2.vertexTangents;
         materialProperties.toneMapping = parameters2.toneMapping;
       }
-      function setProgram(camera2, scene2, geometry, material, object) {
-        if (scene2.isScene !== true) scene2 = _emptyScene;
+      function setProgram(camera, scene, geometry, material, object) {
+        if (scene.isScene !== true) scene = _emptyScene;
         textures.resetTextureUnits();
-        const fog = scene2.fog;
-        const environment = material.isMeshStandardMaterial ? scene2.environment : null;
+        const fog = scene.fog;
+        const environment = material.isMeshStandardMaterial ? scene.environment : null;
         const colorSpace = _currentRenderTarget === null ? _this.outputColorSpace : _currentRenderTarget.isXRRenderTarget === true ? _currentRenderTarget.texture.colorSpace : LinearSRGBColorSpace;
         const envMap = (material.isMeshStandardMaterial ? cubeuvmaps : cubemaps).get(material.envMap || environment);
         const vertexAlphas = material.vertexColors === true && !!geometry.attributes.color && geometry.attributes.color.itemSize === 4;
@@ -17754,9 +17754,9 @@ void main() {
         const materialProperties = properties.get(material);
         const lights = currentRenderState.state.lights;
         if (_clippingEnabled === true) {
-          if (_localClippingEnabled === true || camera2 !== _currentCamera) {
-            const useCache = camera2 === _currentCamera && material.id === _currentMaterialId;
-            clipping.setState(material, camera2, useCache);
+          if (_localClippingEnabled === true || camera !== _currentCamera) {
+            const useCache = camera === _currentCamera && material.id === _currentMaterialId;
+            clipping.setState(material, camera, useCache);
           }
         }
         let needsProgramChange = false;
@@ -17816,7 +17816,7 @@ void main() {
         }
         let program = materialProperties.currentProgram;
         if (needsProgramChange === true) {
-          program = getProgram(material, scene2, object);
+          program = getProgram(material, scene, object);
         }
         let refreshProgram = false;
         let refreshMaterial = false;
@@ -17831,33 +17831,33 @@ void main() {
           _currentMaterialId = material.id;
           refreshMaterial = true;
         }
-        if (refreshProgram || _currentCamera !== camera2) {
+        if (refreshProgram || _currentCamera !== camera) {
           const reverseDepthBuffer2 = state.buffers.depth.getReversed();
           if (reverseDepthBuffer2) {
-            _currentProjectionMatrix.copy(camera2.projectionMatrix);
+            _currentProjectionMatrix.copy(camera.projectionMatrix);
             toNormalizedProjectionMatrix(_currentProjectionMatrix);
             toReversedProjectionMatrix(_currentProjectionMatrix);
             p_uniforms.setValue(_gl, "projectionMatrix", _currentProjectionMatrix);
           } else {
-            p_uniforms.setValue(_gl, "projectionMatrix", camera2.projectionMatrix);
+            p_uniforms.setValue(_gl, "projectionMatrix", camera.projectionMatrix);
           }
-          p_uniforms.setValue(_gl, "viewMatrix", camera2.matrixWorldInverse);
+          p_uniforms.setValue(_gl, "viewMatrix", camera.matrixWorldInverse);
           const uCamPos = p_uniforms.map.cameraPosition;
           if (uCamPos !== void 0) {
-            uCamPos.setValue(_gl, _vector3.setFromMatrixPosition(camera2.matrixWorld));
+            uCamPos.setValue(_gl, _vector3.setFromMatrixPosition(camera.matrixWorld));
           }
           if (capabilities.logarithmicDepthBuffer) {
             p_uniforms.setValue(
               _gl,
               "logDepthBufFC",
-              2 / (Math.log(camera2.far + 1) / Math.LN2)
+              2 / (Math.log(camera.far + 1) / Math.LN2)
             );
           }
           if (material.isMeshPhongMaterial || material.isMeshToonMaterial || material.isMeshLambertMaterial || material.isMeshBasicMaterial || material.isMeshStandardMaterial || material.isShaderMaterial) {
-            p_uniforms.setValue(_gl, "isOrthographic", camera2.isOrthographicCamera === true);
+            p_uniforms.setValue(_gl, "isOrthographic", camera.isOrthographicCamera === true);
           }
-          if (_currentCamera !== camera2) {
-            _currentCamera = camera2;
+          if (_currentCamera !== camera) {
+            _currentCamera = camera;
             refreshMaterial = true;
             refreshLights = true;
           }
@@ -17893,8 +17893,8 @@ void main() {
           m_uniforms.envMap.value = envMap;
           m_uniforms.flipEnvMap.value = envMap.isCubeTexture && envMap.isRenderTargetTexture === false ? -1 : 1;
         }
-        if (material.isMeshStandardMaterial && material.envMap === null && scene2.environment !== null) {
-          m_uniforms.envMapIntensity.value = scene2.environmentIntensity;
+        if (material.isMeshStandardMaterial && material.envMap === null && scene.environment !== null) {
+          m_uniforms.envMapIntensity.value = scene.environmentIntensity;
         }
         if (refreshMaterial) {
           p_uniforms.setValue(_gl, "toneMappingExposure", _this.toneMappingExposure);
@@ -17904,7 +17904,7 @@ void main() {
           if (fog && material.fog === true) {
             materials.refreshFogUniforms(m_uniforms, fog);
           }
-          materials.refreshMaterialUniforms(m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[camera2.id]);
+          materials.refreshMaterialUniforms(m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[camera.id]);
           WebGLUniforms.upload(_gl, getUniformList(materialProperties), m_uniforms, textures);
         }
         if (material.isShaderMaterial && material.uniformsNeedUpdate === true) {
@@ -18405,18 +18405,18 @@ void main() {
       }
       return this;
     }
-    raycast(raycaster2, intersects) {
+    raycast(raycaster, intersects) {
       const geometry = this.geometry;
       const matrixWorld = this.matrixWorld;
-      const threshold = raycaster2.params.Line.threshold;
+      const threshold = raycaster.params.Line.threshold;
       const drawRange = geometry.drawRange;
       if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
       _sphere$1.copy(geometry.boundingSphere);
       _sphere$1.applyMatrix4(matrixWorld);
       _sphere$1.radius += threshold;
-      if (raycaster2.ray.intersectsSphere(_sphere$1) === false) return;
+      if (raycaster.ray.intersectsSphere(_sphere$1) === false) return;
       _inverseMatrix$1.copy(matrixWorld).invert();
-      _ray$1.copy(raycaster2.ray).applyMatrix4(_inverseMatrix$1);
+      _ray$1.copy(raycaster.ray).applyMatrix4(_inverseMatrix$1);
       const localThreshold = threshold / ((this.scale.x + this.scale.y + this.scale.z) / 3);
       const localThresholdSq = localThreshold * localThreshold;
       const step = this.isLineSegments ? 2 : 1;
@@ -18429,7 +18429,7 @@ void main() {
         for (let i = start, l = end - 1; i < l; i += step) {
           const a = index.getX(i);
           const b = index.getX(i + 1);
-          const intersect2 = checkIntersection(this, raycaster2, _ray$1, localThresholdSq, a, b);
+          const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, a, b);
           if (intersect2) {
             intersects.push(intersect2);
           }
@@ -18437,7 +18437,7 @@ void main() {
         if (this.isLineLoop) {
           const a = index.getX(end - 1);
           const b = index.getX(start);
-          const intersect2 = checkIntersection(this, raycaster2, _ray$1, localThresholdSq, a, b);
+          const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, a, b);
           if (intersect2) {
             intersects.push(intersect2);
           }
@@ -18446,13 +18446,13 @@ void main() {
         const start = Math.max(0, drawRange.start);
         const end = Math.min(positionAttribute.count, drawRange.start + drawRange.count);
         for (let i = start, l = end - 1; i < l; i += step) {
-          const intersect2 = checkIntersection(this, raycaster2, _ray$1, localThresholdSq, i, i + 1);
+          const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, i, i + 1);
           if (intersect2) {
             intersects.push(intersect2);
           }
         }
         if (this.isLineLoop) {
-          const intersect2 = checkIntersection(this, raycaster2, _ray$1, localThresholdSq, end - 1, start);
+          const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, end - 1, start);
           if (intersect2) {
             intersects.push(intersect2);
           }
@@ -18477,15 +18477,15 @@ void main() {
       }
     }
   };
-  function checkIntersection(object, raycaster2, ray, thresholdSq, a, b) {
+  function checkIntersection(object, raycaster, ray, thresholdSq, a, b) {
     const positionAttribute = object.geometry.attributes.position;
     _vStart.fromBufferAttribute(positionAttribute, a);
     _vEnd.fromBufferAttribute(positionAttribute, b);
     const distSq = ray.distanceSqToSegment(_vStart, _vEnd, _intersectPointOnRay, _intersectPointOnSegment);
     if (distSq > thresholdSq) return;
     _intersectPointOnRay.applyMatrix4(object.matrixWorld);
-    const distance = raycaster2.ray.origin.distanceTo(_intersectPointOnRay);
-    if (distance < raycaster2.near || distance > raycaster2.far) return;
+    const distance = raycaster.ray.origin.distanceTo(_intersectPointOnRay);
+    if (distance < raycaster.near || distance > raycaster.far) return;
     return {
       distance,
       // What do we want? intersection point on the ray or on the segment??
@@ -19223,8 +19223,8 @@ void main() {
   var _lightPositionWorld$1 = /* @__PURE__ */ new Vector3();
   var _lookTarget$1 = /* @__PURE__ */ new Vector3();
   var LightShadow = class {
-    constructor(camera2) {
-      this.camera = camera2;
+    constructor(camera) {
+      this.camera = camera;
       this.intensity = 1;
       this.bias = 0;
       this.normalBias = 0;
@@ -19746,17 +19746,17 @@ void main() {
     set(origin, direction) {
       this.ray.set(origin, direction);
     }
-    setFromCamera(coords, camera2) {
-      if (camera2.isPerspectiveCamera) {
-        this.ray.origin.setFromMatrixPosition(camera2.matrixWorld);
-        this.ray.direction.set(coords.x, coords.y, 0.5).unproject(camera2).sub(this.ray.origin).normalize();
-        this.camera = camera2;
-      } else if (camera2.isOrthographicCamera) {
-        this.ray.origin.set(coords.x, coords.y, (camera2.near + camera2.far) / (camera2.near - camera2.far)).unproject(camera2);
-        this.ray.direction.set(0, 0, -1).transformDirection(camera2.matrixWorld);
-        this.camera = camera2;
+    setFromCamera(coords, camera) {
+      if (camera.isPerspectiveCamera) {
+        this.ray.origin.setFromMatrixPosition(camera.matrixWorld);
+        this.ray.direction.set(coords.x, coords.y, 0.5).unproject(camera).sub(this.ray.origin).normalize();
+        this.camera = camera;
+      } else if (camera.isOrthographicCamera) {
+        this.ray.origin.set(coords.x, coords.y, (camera.near + camera.far) / (camera.near - camera.far)).unproject(camera);
+        this.ray.direction.set(0, 0, -1).transformDirection(camera.matrixWorld);
+        this.camera = camera;
       } else {
-        console.error("THREE.Raycaster: Unsupported camera type: " + camera2.type);
+        console.error("THREE.Raycaster: Unsupported camera type: " + camera.type);
       }
     }
     setFromXRController(controller) {
@@ -19781,16 +19781,16 @@ void main() {
   function ascSort(a, b) {
     return a.distance - b.distance;
   }
-  function intersect(object, raycaster2, intersects, recursive) {
+  function intersect(object, raycaster, intersects, recursive) {
     let propagate = true;
-    if (object.layers.test(raycaster2.layers)) {
-      const result = object.raycast(raycaster2, intersects);
+    if (object.layers.test(raycaster.layers)) {
+      const result = object.raycast(raycaster, intersects);
       if (result === false) propagate = false;
     }
     if (propagate === true && recursive === true) {
       const children = object.children;
       for (let i = 0, l = children.length; i < l; i++) {
-        intersect(children[i], raycaster2, intersects, true);
+        intersect(children[i], raycaster, intersects, true);
       }
     }
   }
@@ -19870,7 +19870,7 @@ void main() {
     }
   }
 
-  // ../cad-viewer/node_modules/three/examples/jsm/controls/OrbitControls.js
+  // node_modules/three/examples/jsm/controls/OrbitControls.js
   var _changeEvent = { type: "change" };
   var _startEvent = { type: "start" };
   var _endEvent = { type: "end" };
@@ -20656,634 +20656,610 @@ void main() {
     }
   }
 
-  // web/viewer.js
-  var statusEl = document.getElementById("hint");
-  var overlayEl = document.getElementById("overlay");
-  var overlayTextEl = document.getElementById("overlayText");
-  var sheetEl = document.getElementById("sheet");
-  var sheetListEl = document.getElementById("sheetList");
-  var sheetTitleEl = document.getElementById("sheetTitle");
-  function showOverlay(text) {
-    overlayTextEl.textContent = text;
-    overlayEl.classList.add("on");
-  }
-  function hideOverlay() {
-    overlayEl.classList.remove("on");
-  }
-  window.showPoster = (dataUrl) => {
-    const poster = document.getElementById("poster");
-    if (!poster) return;
-    window.WorkspaceUI?.showViewer();
-    poster.src = dataUrl;
-    poster.style.display = "block";
-  };
-  function hidePoster() {
-    const poster = document.getElementById("poster");
-    if (poster) poster.style.display = "none";
-  }
-  window.setInsets = (top, bottom) => {
-    document.documentElement.style.setProperty("--safe-top", Math.max(0, top || 0) + "px");
-    document.documentElement.style.setProperty("--safe-bottom", Math.max(0, bottom || 0) + "px");
-    resize();
-  };
-  window.Urdf3D = { Raycaster, Vector3, Group, Scene, Mesh, MeshStandardMaterial, BufferGeometry, BufferAttribute, OrthographicCamera, WebGLRenderer, OrbitControls, DirectionalLight, AmbientLight, Box3, DoubleSide, BoxGeometry };
-  var view = document.getElementById("view");
-  var renderer = null;
-  try {
-    renderer = new WebGLRenderer({ antialias: true, alpha: true });
-  } catch (error) {
-    const statusNode = document.getElementById("hint") || document.getElementById("status");
-    if (statusNode) statusNode.textContent = "\u8FD9\u53F0\u8BBE\u5907\u7684 WebView \u4E0D\u652F\u6301 WebGL\uFF0C\u65E0\u6CD5\u663E\u793A\u4E09\u7EF4\u6A21\u578B\u3002";
-    throw error;
-  }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setClearColor(1842980, 1);
-  window.setArmGrid = (visible) => renderer.setClearAlpha(visible ? 0 : 1);
-  view.appendChild(renderer.domElement);
-  var scene = new Scene();
-  scene.add(new AmbientLight(16777215, 0.7));
-  var key = new DirectionalLight(16777215, 1.15);
-  key.position.set(1, 1.4, 1);
-  scene.add(key);
-  var camera = new PerspectiveCamera(45, 1, 0.01, 1e5);
-  camera.position.set(80, 60, 80);
-  var controls = new OrbitControls(camera, renderer.domElement);
-  var lastBox = null;
-  var userMoved = false;
-  var fittedWidth = 0;
-  var fittedHeight = 0;
-  var frontDirection = [0, 0, 1];
-  var modelDirection = [1, 0.7, 1];
-  var defaultDirection = modelDirection;
-  let selectedView = "";
-  function markView(viewName) {
-    selectedView = viewName;
-    document.querySelectorAll("#viewcube [data-view], [data-arm-view]").forEach((button) => {
-      button.setAttribute("aria-pressed", String((button.dataset.view || button.dataset.armView) === viewName));
-    });
-  }
-  controls.addEventListener("start", () => {
-    userMoved = true;
-    markView("");
-  });
-  let coveredCamera;
-  let cameraReadyAt = 0;
-  window.syncWorkspaceCamera = (covered, screenChanged = false) => {
-    if (covered && !coveredCamera) {
-      coveredCamera = {
-        position: controls.object.position.clone(), target: controls.target.clone(),
-        zoom: controls.object.zoom, selectedView, userMoved,
-      };
-    }
-    if (!covered && coveredCamera) {
-      controls._sphericalDelta.set(0, 0, 0);
-      controls._panOffset.set(0, 0, 0);
-      controls.target.copy(coveredCamera.target);
-      controls.object.position.copy(coveredCamera.position);
-      controls.object.zoom = coveredCamera.zoom;
-      controls.object.updateProjectionMatrix();
-      userMoved = coveredCamera.userMoved;
-      markView(coveredCamera.selectedView);
-      coveredCamera = undefined;
-      controls.update();
-    }
-    controls.enabled = !covered;
-    if (screenChanged) cameraReadyAt = performance.now() + 300;
-  };
-  // Ignore touch sequences dispatched to the canvas during a posture change.
-  const blockTransitionInput = (event) => {
-    if (!coveredCamera && performance.now() >= cameraReadyAt) return;
-    event.stopImmediatePropagation();
-  };
-  for (const type of ["pointerdown", "pointermove", "wheel", "touchstart", "touchend"]) {
-    renderer.domElement.addEventListener(type, blockTransitionInput, { capture: true, passive: true });
-  }
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.12;
-  controls.rotateSpeed = 0.8;
-  controls.zoomSpeed = 0.9;
-  controls.panSpeed = 0.9;
-  controls.screenSpacePanning = true;
-  controls.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN };
-  var model = new Group();
-  scene.add(model);
-  function resize() {
-    const width = view.clientWidth;
-    const height = view.clientHeight;
-    if (width === 0 || height === 0 || width === fittedWidth && height === fittedHeight) return;
-    fittedWidth = width;
-    fittedHeight = height;
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
-    if (orthoCamera) setOrthoHeight(orthoCamera.top);
-    renderer.setSize(width, height, false);
-    if (!userMoved && lastBox) fit(lastBox);
-  }
-  window.addEventListener("resize", resize);
-  function frame() {
-    resize();
-    if (!coveredCamera) controls.update();
-    renderer.render(scene, currentCamera());
-    if (armNotes?.length) updateArmNotes();
-    requestAnimationFrame(frame);
-  }
-  frame();
-  var diagnostics = [];
-  function record(text) {
-    const stamp = (/* @__PURE__ */ new Date()).toTimeString().slice(0, 8);
-    diagnostics.push(stamp + " " + text);
-    if (diagnostics.length > 60) diagnostics.shift();
-  }
-  window.diagnosticsText = () => diagnostics.join("\n");
-  window.addEventListener("error", (event) => {
-    const message = event.message || "\u9875\u9762\u5F02\u5E38";
-    record("\u9875\u9762\u9519\u8BEF\uFF1A" + message);
-    showOverlay("\u51FA\u9519\uFF1A" + message);
-  });
-  window.addEventListener("unhandledrejection", (event) => {
-    const reason = event.reason && event.reason.message ? event.reason.message : "\u672A\u5904\u7406\u7684\u5F02\u5E38";
-    record("\u672A\u5904\u7406\u5F02\u5E38\uFF1A" + reason);
-    showOverlay("\u51FA\u9519\uFF1A" + reason);
-  });
-  function environmentReport() {
-    const lines = [];
-    lines.push("\u7248\u672C " + (document.getElementById("appver").textContent || "?"));
-    lines.push("UA " + navigator.userAgent);
-    lines.push("WASM " + (typeof WebAssembly === "object" ? "\u652F\u6301" : "\u4E0D\u652F\u6301"));
-    lines.push("IndexedDB " + (typeof indexedDB === "object" ? "\u6709" : "\u65E0"));
-    try {
-      const canvas = document.createElement("canvas");
-      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
-      if (!gl) {
-        lines.push("WebGL \u4E0D\u53EF\u7528");
-      } else {
-        const info = gl.getExtension("WEBGL_debug_renderer_info");
-        const renderer2 = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-        lines.push("WebGL " + (canvas.getContext("webgl2") ? "2" : "1") + " \xB7 " + renderer2);
-      }
-    } catch (error) {
-      lines.push("WebGL \u63A2\u6D4B\u5931\u8D25 " + (error.message || ""));
-    }
-    return lines;
-  }
-  window.showDiagnostics = () => {
-    sheetTitleEl.textContent = "\u8BCA\u65AD\u4FE1\u606F";
-    sheetListEl.innerHTML = "";
-    const text = environmentReport().concat(["", "\u4E8B\u4EF6\uFF1A"], diagnostics).join("\n");
-    const block = document.createElement("div");
-    block.style.whiteSpace = "pre-wrap";
-    block.style.fontSize = "12px";
-    block.style.lineHeight = "1.5";
-    block.textContent = text;
-    sheetListEl.appendChild(block);
-    sheetEl.classList.add("on");
-  };
-  document.getElementById("diag").onclick = () => window.showDiagnostics();
-  document.getElementById("wire").onclick = () => window.toggleWireframe();
-  document.getElementById("section").onclick = () => window.toggleSectionAxis("x");
-  document.getElementById("sectionY").onclick = () => window.toggleSectionAxis("y");
-  document.getElementById("sectionZ").onclick = () => window.toggleSectionAxis("z");
-  document.getElementById("reset").onclick = () => window.resetView();
-  document.getElementById("measure").onclick = () => window.toggleMeasure();
-  document.getElementById("ortho").onclick = () => window.toggleProjection();
-  document.getElementById("area").onclick = () => window.toggleAreaMeasure();
-  document.getElementById("angle").onclick = () => window.toggleAngleMeasure();
-  for (const button of document.querySelectorAll("#viewcube button")) {
-    button.onclick = () => window.setView(button.dataset.view);
-  }
+  // viewer.js
   (() => {
-    const params = new URLSearchParams(location.search);
-    const meshParam = params.get("mesh");
-    const partsParam = params.get("parts");
-    const stepParam = params.get("step");
-    if (meshParam && partsParam) {
-      window.setTimeout(() => {
-        openMesh(meshParam, "assembly").then(() => {
-          fetch(partsParam).then((response) => response.text()).then((text) => {
-            window.setParts(text);
-            const explodeParam = params.get("explode");
-            if (explodeParam) window.setExplode(Number(explodeParam));
-            document.title = "PARTS OK";
-          }).catch(() => {
-            document.title = "PARTS ERROR";
-          });
-        }).catch(() => {
-          document.title = "MESH ERROR";
-        });
-      }, 50);
+    var statusEl = document.getElementById("hint");
+    var overlayEl = document.getElementById("overlay");
+    var overlayTextEl = document.getElementById("overlayText");
+    var sheetEl = document.getElementById("sheet");
+    var sheetListEl = document.getElementById("sheetList");
+    var sheetTitleEl = document.getElementById("sheetTitle");
+    function showOverlay(text) {
+      overlayTextEl.textContent = text;
+      overlayEl.classList.add("on");
     }
-      return;
-    if (stepParam) {
-      window.setTimeout(() => {
-        openStep(stepParam, "step").then(() => {
-          document.title = "STEP OK";
-        }).catch((error) => {
-          document.title = "STEP ERROR " + (error.message || "");
-        });
-      }, 50);
-      return;
+    function hideOverlay() {
+      overlayEl.classList.remove("on");
     }
-    if (meshParam) {
-      window.setTimeout(() => {
-        const done = () => {
-          const measure = params.get("measure");
-          if (measure) {
-            const values = measure.split(",").map(Number);
-            const a = new Vector3(values[0], values[1], values[2]);
-            const b = new Vector3(values[3], values[4], values[5]);
-            document.title = "MEASURE " + Math.round(measureDistance(a, b) * 100) / 100;
-          } else {
-            document.title = "LOADED";
-          }
-        };
-        openMesh(meshParam, "arm").then(done).catch((error) => {
-          document.title = "ERROR " + (error.message || "");
-          showStatus(error.message || "\u8BFB\u53D6\u5931\u8D25");
-        });
-      }, 50);
+    window.showPoster = (dataUrl) => {
+      const poster = document.getElementById("poster");
+      if (!poster) return;
+      window.WorkspaceUI?.showViewer();
+      poster.src = dataUrl;
+      poster.style.display = "block";
+    };
+    function hidePoster() {
+      const poster = document.getElementById("poster");
+      if (poster) poster.style.display = "none";
     }
-  })();
-  document.getElementById("open").onclick = () => {
-    if (globalThis.Harmony && globalThis.Harmony.pickFile) {
-      globalThis.Harmony.pickFile();
-      return;
+    window.setInsets = (top, bottom) => {
+      document.documentElement.style.setProperty("--safe-top", Math.max(0, top || 0) + "px");
+      document.documentElement.style.setProperty("--safe-bottom", Math.max(0, bottom || 0) + "px");
+      resize();
+    };
+    window.Urdf3D = {
+      Raycaster,
+      Vector3,
+      Group,
+      Scene,
+      Mesh,
+      MeshStandardMaterial,
+      BufferGeometry,
+      BufferAttribute,
+      OrthographicCamera,
+      WebGLRenderer,
+      OrbitControls,
+      DirectionalLight,
+      AmbientLight,
+      Box3,
+      DoubleSide,
+      BoxGeometry
+    };
+    var view = document.getElementById("view");
+    var renderer = null;
+    try {
+      renderer = new WebGLRenderer({ antialias: true, alpha: true });
+    } catch (error) {
+      const statusNode = document.getElementById("hint") || document.getElementById("status");
+      if (statusNode) statusNode.textContent = "\u8FD9\u53F0\u8BBE\u5907\u7684 WebView \u4E0D\u652F\u6301 WebGL\uFF0C\u65E0\u6CD5\u663E\u793A\u4E09\u7EF4\u6A21\u578B\u3002";
+      throw error;
     }
-    if (globalThis.Android) {
-      Android.pickSolidWorks();
-      return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(1842980, 1);
+    window.setArmGrid = (visible) => renderer.setClearAlpha(visible ? 0 : 1);
+    view.appendChild(renderer.domElement);
+    var scene = new Scene();
+    scene.add(new AmbientLight(16777215, 0.7));
+    var key = new DirectionalLight(16777215, 1.15);
+    key.position.set(1, 1.4, 1);
+    scene.add(key);
+    var camera = new PerspectiveCamera(45, 1, 0.01, 1e5);
+    camera.position.set(80, 60, 80);
+    var controls = new OrbitControls(camera, renderer.domElement);
+    var lastBox = null;
+    var userMoved = false;
+    var fittedWidth = 0;
+    var fittedHeight = 0;
+    var frontDirection = [0, 0, 1];
+    var modelDirection = [1, 0.7, 1];
+    var defaultDirection = modelDirection;
+    let selectedView = "";
+    function markView(viewName) {
+      selectedView = viewName;
+      document.querySelectorAll("#viewcube [data-view], [data-arm-view]").forEach((button) => {
+        button.setAttribute("aria-pressed", String((button.dataset.view || button.dataset.armView) === viewName));
+      });
     }
-    showStatus("\u8FD9\u4E2A\u7248\u672C\u9700\u8981\u5728\u624B\u673A\u4E0A\u9009\u62E9\u6587\u4EF6\u3002");
-  };
-  function showStatus(text) {
-    record(text);
-    statusEl.textContent = text;
-    document.getElementById("arm-status").textContent = text.includes("个三角面") ? "拖动旋转装配" : text;
-    if (text.startsWith("\u6B63\u5728")) {
-      showOverlay(text);
-    } else {
-      hideOverlay();
-      hidePoster();
-    }
-  }
-  window.showStatus = showStatus;
-  var occtPromise = null;
-  function getOcct() {
-    if (!occtPromise) {
-      const options = { locateFile: (file) => new URL(file, document.baseURI).toString() };
-      if (globalThis.__OCCT_WASM_BASE64) {
-        const binary = atob(globalThis.__OCCT_WASM_BASE64);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-        options.wasmBinary = bytes;
-      }
-      occtPromise = globalThis.occtimportjs(options);
-    }
-    return occtPromise;
-  }
-  window.readCadStep = async (bytes) => {
-    const occt = await getOcct();
-    return occt.ReadStepFile(bytes, {
-      linearUnit: "millimeter",
-      linearDeflectionType: "bounding_box_ratio",
-      linearDeflection: 0.01,
-      angularDeflection: 0.25
+    controls.addEventListener("start", () => {
+      userMoved = true;
+      markView("");
     });
-  };
-  let featureTool, modelName="", modelSignature, nativeFeatures=[], explodeValue=0;
-  const zeroShift = [0,0,0];
-  // A compact content fingerprint prevents snapshots or cached meshes following
-  // a reused file name. This is an identity check, not a security digest.
-  function hashBuffer(array, seed=2166136261) {
-    const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
-    for (let i=0; i<bytes.length; i++) seed=Math.imul(seed^bytes[i],16777619);
-    return seed>>>0;
-  }
-  function clearModel(keepParts=false) {
-    featureTool?.restore(null);
-    clearMeasurement(); anglePicks=[]; modelSignature=null;
-    if (!keepParts) {
-      activeGeometry=fullIndexArray=originalPositions=null;
-      partGroups=[]; partRanges=[]; partVisibility=[]; explodeValue=0; nativeFeatures=[];
-      for (const axis of Object.keys(sectionEnabled)) { sectionEnabled[axis]=false; sectionPlanes[axis].constant=0; }
-      document.getElementById("parts")?.remove();
-    }
-    armNoteDraft = null;
-    clearPartHighlight();
-    for (const note of armNotes.splice(0)) note.label.remove();
-    while (model.children.length > 0) {
-      const child = model.children.pop();
-      if (child.geometry) child.geometry.dispose();
-      const material = child.material;
-      if (Array.isArray(material)) material.forEach((item) => item.dispose());
-      else if (material) material.dispose();
-    }
-  }
-  window.clearProjectModel = () => {
-    clearModel();
-    lastBox = null;
-    window.RobotoRepo?.resetAssembly();
-  };
-  function frameModel(box, direction=modelDirection, name="") {
-    modelName=String(name || "三维模型");
-    applyDisplayMode();
-    window.WorkspaceUI?.showViewer();
-    window.RobotoRepo?.resetAssembly();
-    markView("");
-    lastBox = box;
-    defaultDirection = direction;
-    userMoved = false;
-    resize();
-    fit(box);
-  }
-  function fit(box, direction = defaultDirection) {
-    lastBox = box;
-    const sphere = box.getBoundingSphere(new Sphere());
-    const radius = Math.max(sphere.radius, 1e-3);
-    const fovV = camera.fov * Math.PI / 180;
-    const fovH = 2 * Math.atan(Math.tan(fovV / 2) * Math.max(camera.aspect, 0.2));
-    const limiting = Math.min(fovV, fovH);
-    const distance = radius / Math.sin(limiting / 2) * 1.15;
-    const offset = new Vector3(...direction).normalize().multiplyScalar(distance);
-    camera.position.copy(sphere.center).add(offset);
-    camera.near = Math.max(radius / 2e3, 0.01);
-    camera.far = Math.max(radius * 200, 1e3);
-    camera.updateProjectionMatrix();
-    if (orthographic) {
-      orthoCamera.position.copy(camera.position); orthoCamera.zoom=1;
-      orthoCamera.near=camera.near; orthoCamera.far=camera.far;
-      setOrthoHeight(radius*1.15/Math.min(1,camera.aspect));
-    }
-    controls._sphericalDelta.set(0,0,0); controls._panOffset.set(0,0,0);
-    controls.target.copy(sphere.center);
-    controls.update();
-  }
-  function colorOf(value) {
-    if (!value || value.length < 3) return new Color(9357507);
-    const scale = value[0] > 1 || value[1] > 1 || value[2] > 1 ? 255 : 1;
-    return new Color(value[0] / scale, value[1] / scale, value[2] / scale);
-  }
-  function flatIndex(value) {
-    if (!value || value.length === 0) return null;
-    if (Array.isArray(value[0])) return value.flat();
-    return value;
-  }
-  var meshDbPromise = null;
-  function openMeshDb() {
-    if (!meshDbPromise) {
-      meshDbPromise = new Promise((resolve, reject) => {
-        try {
-          const request = indexedDB.open("cadmesh", 1);
-          request.onupgradeneeded = () => request.result.createObjectStore("mesh");
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-        } catch (error) {
-          reject(error);
-        }
-      });
-    }
-    return meshDbPromise;
-  }
-  function withTimeout(promise, ms, fallback) {
-    return Promise.race([
-      promise.catch(() => fallback),
-      new Promise((resolve) => setTimeout(() => resolve(fallback), ms))
-    ]);
-  }
-  async function meshCacheGet(key2) {
-    const db = await withTimeout(openMeshDb(), 1200, null);
-    if (!db) return null;
-    return withTimeout(new Promise((resolve, reject) => {
-      const read = db.transaction("mesh", "readonly").objectStore("mesh").get(key2);
-      read.onsuccess = () => resolve(read.result);
-      read.onerror = () => reject(read.error);
-    }), 2500, null);
-  }
-  async function meshCachePut(key2, value) {
-    const db = await withTimeout(openMeshDb(), 1200, null);
-    if (!db) return;
-    await withTimeout(new Promise((resolve, reject) => {
-      const write = db.transaction("mesh", "readwrite").objectStore("mesh").put(value, key2);
-      write.onsuccess = () => resolve();
-      write.onerror = () => reject(write.error);
-    }), 4e3, void 0);
-  }
-  async function openStep(url, name, cacheKey) {
-    const started = performance.now();
-    showStatus("\u6B63\u5728\u8BFB\u53D6 " + name);
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("\u6587\u4EF6\u6CA1\u6709\u8BFB\u5230\u3002");
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const key2 = "v3:"+(cacheKey || name)+":"+bytes.length+":"+hashBuffer(bytes);
-    const cached = await meshCacheGet(key2);
-    const cachedUsable = cached && Array.isArray(cached.meshes) && cached.meshes.length > 0 && cached.meshes[0] && cached.meshes[0].attributes && cached.meshes[0].attributes.position;
-    if (cachedUsable) {
-      buildFromMeshes(cached.meshes, name, cached.features);
-      const seconds = Math.round((performance.now() - started) / 100) / 10;
-      showStatus(name + " \xB7 \u7F13\u5B58\u8F7D\u5165 " + model.children.length + " \u4E2A\u7F51\u683C \xB7 " + seconds + " \u79D2");
-      return;
-    }
-    const megabytes = Math.round(bytes.length / 1048576);
-    await getOcct();
-    showOverlay("\u6B63\u5728\u89E3\u6790 " + name + "\uFF08" + megabytes + " MB\uFF09");
-    const watchdog = setTimeout(() => {
-      showOverlay("\u89E3\u6790\u8D85\u8FC7\u4E24\u5206\u949F\u4ECD\u672A\u5B8C\u6210\uFF0C\u53EF\u80FD\u662F\u5185\u5B58\u4E0D\u8DB3\u3002\u6362\u4E00\u4E2A\u66F4\u5C0F\u7684\u6587\u4EF6\u8BD5\u8BD5\u3002");
-    }, 12e4);
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    const parseStarted = performance.now();
-    let result = null;
-    try {
-      result = await window.readCadStep(bytes);
-    } catch (parseError) {
-      hideOverlay();
-      hidePoster();
-      throw new Error("\u89E3\u6790\u5931\u8D25\uFF0C\u53EF\u80FD\u662F\u5185\u5B58\u4E0D\u8DB3\uFF1A" + (parseError.message || ""));
-    }
-    const meshes = result && result.meshes ? result.meshes : [];
-    if (!result || !result.success || meshes.length === 0) throw new Error(name + " \u6CA1\u6709\u8BFB\u51FA\u53EF\u4EE5\u663E\u793A\u7684\u6A21\u578B\u3002");
-    clearTimeout(watchdog);
-    const parseSeconds = Math.round((performance.now() - parseStarted) / 100) / 10;
-    const features=window.CadFeatureMeasure?.stepEvidence(bytes) || [];
-    buildFromMeshes(meshes, name, features);
-    try {
-      await meshCachePut(key2, {
-        features,
-        meshes: meshes.map((mesh) => ({
-          color: mesh.color || null,
-          attributes: {
-            position: { array: mesh.attributes.position.array },
-            normal: mesh.attributes.normal ? { array: mesh.attributes.normal.array } : null
-          },
-          index: mesh.index ? { array: mesh.index.array } : null
-        }))
-      });
-    } catch (ignored) {
-    }
-    hideOverlay();
-    hidePoster();
-    const stepBox = new Box3().setFromObject(model);
-    const stepSize = stepBox.getSize(new Vector3());
-    showStatus(name + " \xB7 \u89E3\u6790 " + parseSeconds + " \u79D2 \xB7 " + model.children.length + " \u4E2A\u7F51\u683C \xB7 \u5C3A\u5BF8 " + Math.round(stepSize.x) + "\xD7" + Math.round(stepSize.y) + "\xD7" + Math.round(stepSize.z));
-  }
-  async function openMesh(url, name, nativeMsValue) {
-    if (nativeMsValue !== void 0) nativeMs = Number(nativeMsValue) || 0;
-    console.log("[openMesh] native=" + nativeMsValue + " -> " + nativeMs);
-    const started = performance.now();
-    showStatus("\u6B63\u5728\u8BFB\u53D6 " + name);
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("\u7F51\u683C\u6CA1\u6709\u8BFB\u5230\u3002");
-    const buffer = await response.arrayBuffer();
-    const view2 = new DataView(buffer);
-    if (buffer.byteLength < 8) throw new Error("\u7F51\u683C\u6587\u4EF6\u4E0D\u5B8C\u6574\u3002");
-    const magic = String.fromCharCode(view2.getUint8(0), view2.getUint8(1), view2.getUint8(2), view2.getUint8(3));
-    if (magic !== "CVM1" && magic !== "CVM2" && magic !== "CVM3" && magic !== "CVM4") throw new Error("\u7F51\u683C\u683C\u5F0F\u4E0D\u5BF9\u3002");
-    const triangles = view2.getUint32(4, true);
-    let positions, normals = null, indices = null;
-    let materialColor = 9357507;
-    if (magic === "CVM3" || magic === "CVM4") {
-      const vertexCount = view2.getUint32(8, true);
-      const posStart = magic === "CVM4" ? 16 : 12;
-      if (magic === "CVM4") materialColor = view2.getUint32(12, true) & 16777215;
-      positions = new Float32Array(buffer, posStart, vertexCount * 3);
-      const normalStart = posStart + vertexCount * 12;
-      normals = new Float32Array(buffer, normalStart, vertexCount * 3);
-      const indexStart = normalStart + vertexCount * 12;
-      indices = new Uint32Array(buffer, indexStart, triangles * 3);
-    } else {
-      positions = new Float32Array(buffer, 8, triangles * 9);
-      const hasNormals = magic === "CVM2" && buffer.byteLength >= 8 + triangles * 72;
-      normals = hasNormals ? new Float32Array(buffer, 8 + triangles * 36, triangles * 9) : null;
-    }
-    clearModel();
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new BufferAttribute(positions, 3));
-    if (normals) geometry.setAttribute("normal", new BufferAttribute(normals, 3));
-    else geometry.computeVertexNormals();
-    if (indices) geometry.setIndex(new BufferAttribute(indices, 1));
-    activeGeometry = geometry;
-    fullIndexArray = indices ? new Uint32Array(indices) : null;
-    model.add(new Mesh(geometry, new MeshStandardMaterial({
-      color: materialColor,
-      metalness: 0.1,
-      roughness: 0.5,
-      side: DoubleSide
-    })));
-    const box = new Box3().setFromObject(model);
-    frameModel(box,modelDirection,name);
-    hideOverlay();
-    hidePoster();
-    const size = box.getSize(new Vector3());
-    const loadMs = Math.round(performance.now() - started);
-    showStatus(name + " \xB7 " + triangles + " \u4E2A\u4E09\u89D2\u9762 \xB7 " + (nativeMs > 0 ? "\u89E3\u6790 " + nativeMs + " \u6BEB\u79D2 + \u8F7D\u5165 " : "") + loadMs + " \u6BEB\u79D2 \xB7 \u5C3A\u5BF8 " + Math.round(size.x) + "\xD7" + Math.round(size.y) + "\xD7" + Math.round(size.z));
-  }
-  window.openMesh = openMesh;
-  async function openLines(url, name) {
-    const started = performance.now();
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("\u8BFB\u53D6\u5931\u8D25\uFF1A" + response.status);
-    const buffer = await response.arrayBuffer();
-    if (buffer.byteLength < 12) throw new Error("\u7EBF\u6846\u6587\u4EF6\u4E0D\u5B8C\u6574\u3002");
-    const view2 = new DataView(buffer);
-    const magic = String.fromCharCode(view2.getUint8(0), view2.getUint8(1), view2.getUint8(2), view2.getUint8(3));
-    if (magic !== "CVM5") throw new Error("\u7EBF\u6846\u683C\u5F0F\u4E0D\u5BF9\u3002");
-    const segments = view2.getUint32(4, true);
-    const color = view2.getUint32(8, true) & 16777215;
-    if (segments === 0 || buffer.byteLength !== 12 + segments * 24) throw new Error("\u7EBF\u6846\u7EBF\u6BB5\u6570\u91CF\u4E0D\u5339\u914D\u3002");
-    const positions = new Float32Array(buffer, 12, segments * 6);
-    clearModel();
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new BufferAttribute(positions, 3));
-    const lines = new LineSegments(geometry, new LineBasicMaterial({ color }));
-    model.add(lines);
-    activeGeometry = geometry;
-    const box = new Box3().setFromObject(model);
-    const size = box.getSize(new Vector3());
-    const planarDxf = /\.dxf$/i.test(name) && size.z <= Math.max(size.x, size.y) * 1e-6;
-    frameModel(box, planarDxf ? frontDirection : modelDirection, name);
-    hideOverlay();
-    hidePoster();
-    showStatus(name + " \xB7 " + segments + " \u6761\u7EBF\u6BB5 \xB7 " + Math.round(performance.now() - started) + " \u6BEB\u79D2 \xB7 \u5C3A\u5BF8 " + size.x.toFixed(0) + "\xD7" + size.y.toFixed(0) + "\xD7" + size.z.toFixed(0));
-    window.currentFile = name;
-    return true;
-  }
-  window.openLines = openLines;
-  function buildFromMeshes(meshes, name, features=[]) {
-    clearModel();
-    nativeFeatures=features;
-    const box = new Box3();
-    for (const mesh of meshes) {
-      const position = mesh.attributes && mesh.attributes.position && mesh.attributes.position.array;
-      const indices = flatIndex(mesh.index && mesh.index.array);
-      if (!position || !indices) continue;
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
-      const normal = mesh.attributes.normal && mesh.attributes.normal.array;
-      if (normal) geometry.setAttribute("normal", new Float32BufferAttribute(normal, 3));
-      geometry.setIndex(indices);
-      if (!normal) geometry.computeVertexNormals();
-      const object = new Mesh(geometry, new MeshStandardMaterial({
-        color: colorOf(mesh.color),
-        metalness: 0.05,
-        roughness: 0.55,
-        side: DoubleSide
-      }));
-      model.add(object);
-      geometry.computeBoundingBox();
-      if (geometry.boundingBox) box.union(geometry.boundingBox);
-    }
-    if (model.children.length === 0 || box.isEmpty()) throw new Error("\u6CA1\u6709\u8BFB\u51FA\u53EF\u4EE5\u663E\u793A\u7684\u6A21\u578B\u3002");
-    frameModel(box,modelDirection,name);
-  }
-  function transformOf(values) {
-    const matrix = new Matrix4();
-    matrix.set(
-      values[0],
-      values[4],
-      values[8],
-      values[12] * 1e3,
-      values[1],
-      values[5],
-      values[9],
-      values[13] * 1e3,
-      values[2],
-      values[6],
-      values[10],
-      values[14] * 1e3,
-      values[3],
-      values[7],
-      values[11],
-      values[15]
-    );
-    return matrix;
-  }
-  async function openSolidWorks(url) {
-    showStatus("\u6B63\u5728\u8BFB\u53D6 SolidWorks");
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("SolidWorks \u7ED3\u679C\u6CA1\u6709\u8BFB\u5230\u3002");
-    const document2 = await response.json();
-    const parts = document2.parts || [];
-    if (parts.length === 0) throw new Error("\u6CA1\u6709\u8BC6\u522B\u5230 SolidWorks \u96F6\u4EF6\u3002");
-    clearModel();
-    const box = new Box3();
-    let shown = 0;
-    let failed = 0;
-    const occt = await getOcct();
-    for (const part of parts) {
-      if (!part.step) {
-        failed += 1;
-        continue;
+    let coveredCamera;
+    let cameraReadyAt = 0;
+    window.syncWorkspaceCamera = (covered, screenChanged = false) => {
+      if (covered && !coveredCamera) {
+        coveredCamera = {
+          position: controls.object.position.clone(),
+          target: controls.target.clone(),
+          zoom: controls.object.zoom,
+          selectedView,
+          userMoved
+        };
       }
-      const result = occt.ReadStepFile(new TextEncoder().encode(part.step), {
+      if (!covered && coveredCamera) {
+        controls._sphericalDelta.set(0, 0, 0);
+        controls._panOffset.set(0, 0, 0);
+        controls.target.copy(coveredCamera.target);
+        controls.object.position.copy(coveredCamera.position);
+        controls.object.zoom = coveredCamera.zoom;
+        controls.object.updateProjectionMatrix();
+        userMoved = coveredCamera.userMoved;
+        markView(coveredCamera.selectedView);
+        coveredCamera = void 0;
+        controls.update();
+      }
+      controls.enabled = !covered;
+      if (screenChanged) cameraReadyAt = performance.now() + 300;
+    };
+    const blockTransitionInput = (event) => {
+      if (!coveredCamera && performance.now() >= cameraReadyAt) return;
+      event.stopImmediatePropagation();
+    };
+    for (const type of ["pointerdown", "pointermove", "wheel", "touchstart", "touchend"]) {
+      renderer.domElement.addEventListener(type, blockTransitionInput, { capture: true, passive: true });
+    }
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.12;
+    controls.rotateSpeed = 0.8;
+    controls.zoomSpeed = 0.9;
+    controls.panSpeed = 0.9;
+    controls.screenSpacePanning = true;
+    controls.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN };
+    var model = new Group();
+    scene.add(model);
+    function resize() {
+      const width = view.clientWidth;
+      const height = view.clientHeight;
+      if (width === 0 || height === 0 || width === fittedWidth && height === fittedHeight) return;
+      fittedWidth = width;
+      fittedHeight = height;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      if (orthoCamera) setOrthoHeight(orthoCamera.top);
+      renderer.setSize(width, height, false);
+      if (!userMoved && lastBox) fit(lastBox);
+    }
+    window.addEventListener("resize", resize);
+    function frame() {
+      resize();
+      if (!coveredCamera) controls.update();
+      renderer.render(scene, currentCamera());
+      if (armNotes?.length) updateArmNotes();
+      requestAnimationFrame(frame);
+    }
+    frame();
+    var diagnostics = [];
+    function record(text) {
+      const stamp = /* @__PURE__ */ (/* @__PURE__ */ new Date()).toTimeString().slice(0, 8);
+      diagnostics.push(stamp + " " + text);
+      if (diagnostics.length > 60) diagnostics.shift();
+    }
+    window.diagnosticsText = () => diagnostics.join("\n");
+    window.addEventListener("error", (event) => {
+      const message = event.message || "\u9875\u9762\u5F02\u5E38";
+      record("\u9875\u9762\u9519\u8BEF\uFF1A" + message);
+      showOverlay("\u51FA\u9519\uFF1A" + message);
+    });
+    window.addEventListener("unhandledrejection", (event) => {
+      const reason = event.reason && event.reason.message ? event.reason.message : "\u672A\u5904\u7406\u7684\u5F02\u5E38";
+      record("\u672A\u5904\u7406\u5F02\u5E38\uFF1A" + reason);
+      showOverlay("\u51FA\u9519\uFF1A" + reason);
+    });
+    function environmentReport() {
+      const lines = [];
+      lines.push("\u7248\u672C " + (document.getElementById("appver").textContent || "?"));
+      lines.push("UA " + navigator.userAgent);
+      lines.push("WASM " + (typeof WebAssembly === "object" ? "\u652F\u6301" : "\u4E0D\u652F\u6301"));
+      lines.push("IndexedDB " + (typeof indexedDB === "object" ? "\u6709" : "\u65E0"));
+      try {
+        const canvas = document.createElement("canvas");
+        const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+        if (!gl) {
+          lines.push("WebGL \u4E0D\u53EF\u7528");
+        } else {
+          const info = gl.getExtension("WEBGL_debug_renderer_info");
+          const renderer2 = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+          lines.push("WebGL " + (canvas.getContext("webgl2") ? "2" : "1") + " \xB7 " + renderer2);
+        }
+      } catch (error) {
+        lines.push("WebGL \u63A2\u6D4B\u5931\u8D25 " + (error.message || ""));
+      }
+      return lines;
+    }
+    window.showDiagnostics = () => {
+      sheetTitleEl.textContent = "\u8BCA\u65AD\u4FE1\u606F";
+      sheetListEl.innerHTML = "";
+      const text = environmentReport().concat(["", "\u4E8B\u4EF6\uFF1A"], diagnostics).join("\n");
+      const block = document.createElement("div");
+      block.style.whiteSpace = "pre-wrap";
+      block.style.fontSize = "12px";
+      block.style.lineHeight = "1.5";
+      block.textContent = text;
+      sheetListEl.appendChild(block);
+      sheetEl.classList.add("on");
+    };
+    document.getElementById("diag").onclick = () => window.showDiagnostics();
+    document.getElementById("wire").onclick = () => window.toggleWireframe();
+    document.getElementById("section").onclick = () => window.toggleSectionAxis("x");
+    document.getElementById("sectionY").onclick = () => window.toggleSectionAxis("y");
+    document.getElementById("sectionZ").onclick = () => window.toggleSectionAxis("z");
+    document.getElementById("reset").onclick = () => window.resetView();
+    document.getElementById("measure").onclick = () => window.toggleMeasure();
+    document.getElementById("ortho").onclick = () => window.toggleProjection();
+    document.getElementById("area").onclick = () => window.toggleAreaMeasure();
+    document.getElementById("angle").onclick = () => window.toggleAngleMeasure();
+    for (const button of document.querySelectorAll("#viewcube button")) {
+      button.onclick = () => window.setView(button.dataset.view);
+    }
+    (() => {
+      const params = new URLSearchParams(location.search);
+      const meshParam = params.get("mesh");
+      const partsParam = params.get("parts");
+      const stepParam = params.get("step");
+      if (meshParam && partsParam) {
+        window.setTimeout(() => {
+          openMesh(meshParam, "assembly").then(() => {
+            fetch(partsParam).then((response) => response.text()).then((text) => {
+              window.setParts(text);
+              const explodeParam = params.get("explode");
+              if (explodeParam) window.setExplode(Number(explodeParam));
+              document.title = "PARTS OK";
+            }).catch(() => {
+              document.title = "PARTS ERROR";
+            });
+          }).catch(() => {
+            document.title = "MESH ERROR";
+          });
+        }, 50);
+      }
+      return;
+      if (stepParam) {
+        window.setTimeout(() => {
+          openStep(stepParam, "step").then(() => {
+            document.title = "STEP OK";
+          }).catch((error) => {
+            document.title = "STEP ERROR " + (error.message || "");
+          });
+        }, 50);
+        return;
+      }
+      if (meshParam) {
+        window.setTimeout(() => {
+          const done = () => {
+            const measure = params.get("measure");
+            if (measure) {
+              const values = measure.split(",").map(Number);
+              const a = new Vector3(values[0], values[1], values[2]);
+              const b = new Vector3(values[3], values[4], values[5]);
+              document.title = "MEASURE " + Math.round(measureDistance(a, b) * 100) / 100;
+            } else {
+              document.title = "LOADED";
+            }
+          };
+          openMesh(meshParam, "arm").then(done).catch((error) => {
+            document.title = "ERROR " + (error.message || "");
+            showStatus(error.message || "\u8BFB\u53D6\u5931\u8D25");
+          });
+        }, 50);
+      }
+    })();
+    document.getElementById("open").onclick = () => {
+      if (globalThis.Harmony && globalThis.Harmony.pickFile) {
+        globalThis.Harmony.pickFile();
+        return;
+      }
+      if (globalThis.Android) {
+        Android.pickSolidWorks();
+        return;
+      }
+      showStatus("\u8FD9\u4E2A\u7248\u672C\u9700\u8981\u5728\u624B\u673A\u4E0A\u9009\u62E9\u6587\u4EF6\u3002");
+    };
+    function showStatus(text) {
+      record(text);
+      statusEl.textContent = text;
+      document.getElementById("arm-status").textContent = text.includes("\u4E2A\u4E09\u89D2\u9762") ? "\u62D6\u52A8\u65CB\u8F6C\u88C5\u914D" : text;
+      if (text.startsWith("\u6B63\u5728")) {
+        showOverlay(text);
+      } else {
+        hideOverlay();
+        hidePoster();
+      }
+    }
+    window.showStatus = showStatus;
+    var occtPromise = null;
+    function getOcct() {
+      if (!occtPromise) {
+        const options = { locateFile: (file) => new URL(file, document.baseURI).toString() };
+        if (globalThis.__OCCT_WASM_BASE64) {
+          const binary = atob(globalThis.__OCCT_WASM_BASE64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+          options.wasmBinary = bytes;
+        }
+        occtPromise = globalThis.occtimportjs(options);
+      }
+      return occtPromise;
+    }
+    window.readCadStep = async (bytes) => {
+      const occt = await getOcct();
+      return occt.ReadStepFile(bytes, {
         linearUnit: "millimeter",
         linearDeflectionType: "bounding_box_ratio",
-        linearDeflection: 0.05,
-        angularDeflection: 0.5
+        linearDeflection: 0.01,
+        angularDeflection: 0.25
       });
-      const meshes = result && result.meshes ? result.meshes : [];
-      if (!result || !result.success || meshes.length === 0) {
-        failed += 1;
-        continue;
+    };
+    let featureTool, modelName = "", modelSignature, nativeFeatures = [], explodeValue = 0;
+    const zeroShift = [0, 0, 0];
+    function hashBuffer(array, seed = 2166136261) {
+      const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+      for (let i = 0; i < bytes.length; i++) seed = Math.imul(seed ^ bytes[i], 16777619);
+      return seed >>> 0;
+    }
+    function clearModel(keepParts = false) {
+      featureTool?.restore(null);
+      clearMeasurement();
+      anglePicks = [];
+      modelSignature = null;
+      if (!keepParts) {
+        activeGeometry = fullIndexArray = originalPositions = null;
+        partGroups = [];
+        partRanges = [];
+        partVisibility = [];
+        explodeValue = 0;
+        nativeFeatures = [];
+        for (const axis of Object.keys(sectionEnabled)) {
+          sectionEnabled[axis] = false;
+          sectionPlanes[axis].constant = 0;
+        }
+        document.getElementById("parts")?.remove();
       }
-      const group = new Group();
+      armNoteDraft = null;
+      clearPartHighlight();
+      for (const note of armNotes.splice(0)) note.label.remove();
+      while (model.children.length > 0) {
+        const child = model.children.pop();
+        if (child.geometry) child.geometry.dispose();
+        const material = child.material;
+        if (Array.isArray(material)) material.forEach((item) => item.dispose());
+        else if (material) material.dispose();
+      }
+    }
+    window.clearProjectModel = () => {
+      clearModel();
+      lastBox = null;
+      window.RobotoRepo?.resetAssembly();
+    };
+    function frameModel(box, direction = modelDirection, name = "") {
+      modelName = String(name || "\u4E09\u7EF4\u6A21\u578B");
+      applyDisplayMode();
+      window.WorkspaceUI?.showViewer();
+      window.RobotoRepo?.resetAssembly();
+      markView("");
+      lastBox = box;
+      defaultDirection = direction;
+      userMoved = false;
+      resize();
+      fit(box);
+    }
+    function fit(box, direction = defaultDirection) {
+      lastBox = box;
+      const sphere = box.getBoundingSphere(new Sphere());
+      const radius = Math.max(sphere.radius, 1e-3);
+      const fovV = camera.fov * Math.PI / 180;
+      const fovH = 2 * Math.atan(Math.tan(fovV / 2) * Math.max(camera.aspect, 0.2));
+      const limiting = Math.min(fovV, fovH);
+      const distance = radius / Math.sin(limiting / 2) * 1.15;
+      const offset = new Vector3(...direction).normalize().multiplyScalar(distance);
+      camera.position.copy(sphere.center).add(offset);
+      camera.near = Math.max(radius / 2e3, 0.01);
+      camera.far = Math.max(radius * 200, 1e3);
+      camera.updateProjectionMatrix();
+      if (orthographic) {
+        orthoCamera.position.copy(camera.position);
+        orthoCamera.zoom = 1;
+        orthoCamera.near = camera.near;
+        orthoCamera.far = camera.far;
+        setOrthoHeight(radius * 1.15 / Math.min(1, camera.aspect));
+      }
+      controls._sphericalDelta.set(0, 0, 0);
+      controls._panOffset.set(0, 0, 0);
+      controls.target.copy(sphere.center);
+      controls.update();
+    }
+    function colorOf(value) {
+      if (!value || value.length < 3) return new Color(9357507);
+      const scale = value[0] > 1 || value[1] > 1 || value[2] > 1 ? 255 : 1;
+      return new Color(value[0] / scale, value[1] / scale, value[2] / scale);
+    }
+    function flatIndex(value) {
+      if (!value || value.length === 0) return null;
+      if (Array.isArray(value[0])) return value.flat();
+      return value;
+    }
+    var meshDbPromise = null;
+    function openMeshDb() {
+      if (!meshDbPromise) {
+        meshDbPromise = new Promise((resolve, reject) => {
+          try {
+            const request = indexedDB.open("cadmesh", 1);
+            request.onupgradeneeded = () => request.result.createObjectStore("mesh");
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          } catch (error) {
+            reject(error);
+          }
+        });
+      }
+      return meshDbPromise;
+    }
+    function withTimeout(promise, ms, fallback) {
+      return Promise.race([
+        promise.catch(() => fallback),
+        new Promise((resolve) => setTimeout(() => resolve(fallback), ms))
+      ]);
+    }
+    async function meshCacheGet(key2) {
+      const db = await withTimeout(openMeshDb(), 1200, null);
+      if (!db) return null;
+      return withTimeout(
+        new Promise((resolve, reject) => {
+          const read = db.transaction("mesh", "readonly").objectStore("mesh").get(key2);
+          read.onsuccess = () => resolve(read.result);
+          read.onerror = () => reject(read.error);
+        }),
+        2500,
+        null
+      );
+    }
+    async function meshCachePut(key2, value) {
+      const db = await withTimeout(openMeshDb(), 1200, null);
+      if (!db) return;
+      await withTimeout(
+        new Promise((resolve, reject) => {
+          const write = db.transaction("mesh", "readwrite").objectStore("mesh").put(value, key2);
+          write.onsuccess = () => resolve();
+          write.onerror = () => reject(write.error);
+        }),
+        4e3,
+        void 0
+      );
+    }
+    async function openStep(url, name, cacheKey) {
+      const started = performance.now();
+      showStatus("\u6B63\u5728\u8BFB\u53D6 " + name);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("\u6587\u4EF6\u6CA1\u6709\u8BFB\u5230\u3002");
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const key2 = "v3:" + (cacheKey || name) + ":" + bytes.length + ":" + hashBuffer(bytes);
+      const cached = await meshCacheGet(key2);
+      const cachedUsable = cached && Array.isArray(cached.meshes) && cached.meshes.length > 0 && cached.meshes[0] && cached.meshes[0].attributes && cached.meshes[0].attributes.position;
+      if (cachedUsable) {
+        buildFromMeshes(cached.meshes, name, cached.features);
+        const seconds = Math.round((performance.now() - started) / 100) / 10;
+        showStatus(name + " \xB7 \u7F13\u5B58\u8F7D\u5165 " + model.children.length + " \u4E2A\u7F51\u683C \xB7 " + seconds + " \u79D2");
+        return;
+      }
+      const megabytes = Math.round(bytes.length / 1048576);
+      await getOcct();
+      showOverlay("\u6B63\u5728\u89E3\u6790 " + name + "\uFF08" + megabytes + " MB\uFF09");
+      const watchdog = setTimeout(() => {
+        showOverlay("\u89E3\u6790\u8D85\u8FC7\u4E24\u5206\u949F\u4ECD\u672A\u5B8C\u6210\uFF0C\u53EF\u80FD\u662F\u5185\u5B58\u4E0D\u8DB3\u3002\u6362\u4E00\u4E2A\u66F4\u5C0F\u7684\u6587\u4EF6\u8BD5\u8BD5\u3002");
+      }, 12e4);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const parseStarted = performance.now();
+      let result = null;
+      try {
+        result = await window.readCadStep(bytes);
+      } catch (parseError) {
+        hideOverlay();
+        hidePoster();
+        throw new Error("\u89E3\u6790\u5931\u8D25\uFF0C\u53EF\u80FD\u662F\u5185\u5B58\u4E0D\u8DB3\uFF1A" + (parseError.message || ""));
+      }
+      const meshes = result && result.meshes ? result.meshes : [];
+      if (!result || !result.success || meshes.length === 0) throw new Error(name + " \u6CA1\u6709\u8BFB\u51FA\u53EF\u4EE5\u663E\u793A\u7684\u6A21\u578B\u3002");
+      clearTimeout(watchdog);
+      const parseSeconds = Math.round((performance.now() - parseStarted) / 100) / 10;
+      const features = window.CadFeatureMeasure?.stepEvidence(bytes) || [];
+      buildFromMeshes(meshes, name, features);
+      try {
+        await meshCachePut(key2, {
+          features,
+          meshes: meshes.map((mesh) => ({
+            color: mesh.color || null,
+            attributes: {
+              position: { array: mesh.attributes.position.array },
+              normal: mesh.attributes.normal ? { array: mesh.attributes.normal.array } : null
+            },
+            index: mesh.index ? { array: mesh.index.array } : null
+          }))
+        });
+      } catch (ignored) {
+      }
+      hideOverlay();
+      hidePoster();
+      const stepBox = new Box3().setFromObject(model);
+      const stepSize = stepBox.getSize(new Vector3());
+      showStatus(
+        name + " \xB7 \u89E3\u6790 " + parseSeconds + " \u79D2 \xB7 " + model.children.length + " \u4E2A\u7F51\u683C \xB7 \u5C3A\u5BF8 " + Math.round(stepSize.x) + "\xD7" + Math.round(stepSize.y) + "\xD7" + Math.round(stepSize.z)
+      );
+    }
+    async function openMesh(url, name, nativeMsValue) {
+      if (nativeMsValue !== void 0) nativeMs = Number(nativeMsValue) || 0;
+      console.log("[openMesh] native=" + nativeMsValue + " -> " + nativeMs);
+      const started = performance.now();
+      showStatus("\u6B63\u5728\u8BFB\u53D6 " + name);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("\u7F51\u683C\u6CA1\u6709\u8BFB\u5230\u3002");
+      const buffer = await response.arrayBuffer();
+      const view2 = new DataView(buffer);
+      if (buffer.byteLength < 8) throw new Error("\u7F51\u683C\u6587\u4EF6\u4E0D\u5B8C\u6574\u3002");
+      const magic = String.fromCharCode(view2.getUint8(0), view2.getUint8(1), view2.getUint8(2), view2.getUint8(3));
+      if (magic !== "CVM1" && magic !== "CVM2" && magic !== "CVM3" && magic !== "CVM4")
+        throw new Error("\u7F51\u683C\u683C\u5F0F\u4E0D\u5BF9\u3002");
+      const triangles = view2.getUint32(4, true);
+      let positions, normals = null, indices = null;
+      let materialColor = 9357507;
+      if (magic === "CVM3" || magic === "CVM4") {
+        const vertexCount = view2.getUint32(8, true);
+        const posStart = magic === "CVM4" ? 16 : 12;
+        if (magic === "CVM4") materialColor = view2.getUint32(12, true) & 16777215;
+        positions = new Float32Array(buffer, posStart, vertexCount * 3);
+        const normalStart = posStart + vertexCount * 12;
+        normals = new Float32Array(buffer, normalStart, vertexCount * 3);
+        const indexStart = normalStart + vertexCount * 12;
+        indices = new Uint32Array(buffer, indexStart, triangles * 3);
+      } else {
+        positions = new Float32Array(buffer, 8, triangles * 9);
+        const hasNormals = magic === "CVM2" && buffer.byteLength >= 8 + triangles * 72;
+        normals = hasNormals ? new Float32Array(buffer, 8 + triangles * 36, triangles * 9) : null;
+      }
+      clearModel();
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(positions, 3));
+      if (normals) geometry.setAttribute("normal", new BufferAttribute(normals, 3));
+      else geometry.computeVertexNormals();
+      if (indices) geometry.setIndex(new BufferAttribute(indices, 1));
+      activeGeometry = geometry;
+      fullIndexArray = indices ? new Uint32Array(indices) : null;
+      model.add(
+        new Mesh(
+          geometry,
+          new MeshStandardMaterial({
+            color: materialColor,
+            metalness: 0.1,
+            roughness: 0.5,
+            side: DoubleSide
+          })
+        )
+      );
+      const box = new Box3().setFromObject(model);
+      frameModel(box, modelDirection, name);
+      hideOverlay();
+      hidePoster();
+      const size = box.getSize(new Vector3());
+      const loadMs = Math.round(performance.now() - started);
+      showStatus(
+        name + " \xB7 " + triangles + " \u4E2A\u4E09\u89D2\u9762 \xB7 " + (nativeMs > 0 ? "\u89E3\u6790 " + nativeMs + " \u6BEB\u79D2 + \u8F7D\u5165 " : "") + loadMs + " \u6BEB\u79D2 \xB7 \u5C3A\u5BF8 " + Math.round(size.x) + "\xD7" + Math.round(size.y) + "\xD7" + Math.round(size.z)
+      );
+    }
+    window.openMesh = openMesh;
+    async function openLines(url, name) {
+      const started = performance.now();
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("\u8BFB\u53D6\u5931\u8D25\uFF1A" + response.status);
+      const buffer = await response.arrayBuffer();
+      if (buffer.byteLength < 12) throw new Error("\u7EBF\u6846\u6587\u4EF6\u4E0D\u5B8C\u6574\u3002");
+      const view2 = new DataView(buffer);
+      const magic = String.fromCharCode(view2.getUint8(0), view2.getUint8(1), view2.getUint8(2), view2.getUint8(3));
+      if (magic !== "CVM5") throw new Error("\u7EBF\u6846\u683C\u5F0F\u4E0D\u5BF9\u3002");
+      const segments = view2.getUint32(4, true);
+      const color = view2.getUint32(8, true) & 16777215;
+      if (segments === 0 || buffer.byteLength !== 12 + segments * 24) throw new Error("\u7EBF\u6846\u7EBF\u6BB5\u6570\u91CF\u4E0D\u5339\u914D\u3002");
+      const positions = new Float32Array(buffer, 12, segments * 6);
+      clearModel();
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(positions, 3));
+      const lines = new LineSegments(geometry, new LineBasicMaterial({ color }));
+      model.add(lines);
+      activeGeometry = geometry;
+      const box = new Box3().setFromObject(model);
+      const size = box.getSize(new Vector3());
+      const planarDxf = /\.dxf$/i.test(name) && size.z <= Math.max(size.x, size.y) * 1e-6;
+      frameModel(box, planarDxf ? frontDirection : modelDirection, name);
+      hideOverlay();
+      hidePoster();
+      showStatus(
+        name + " \xB7 " + segments + " \u6761\u7EBF\u6BB5 \xB7 " + Math.round(performance.now() - started) + " \u6BEB\u79D2 \xB7 \u5C3A\u5BF8 " + size.x.toFixed(0) + "\xD7" + size.y.toFixed(0) + "\xD7" + size.z.toFixed(0)
+      );
+      window.currentFile = name;
+      return true;
+    }
+    window.openLines = openLines;
+    function buildFromMeshes(meshes, name, features = []) {
+      clearModel();
+      nativeFeatures = features;
+      const box = new Box3();
       for (const mesh of meshes) {
         const position = mesh.attributes && mesh.attributes.position && mesh.attributes.position.array;
         const indices = flatIndex(mesh.index && mesh.index.array);
@@ -21294,317 +21270,450 @@ void main() {
         if (normal) geometry.setAttribute("normal", new Float32BufferAttribute(normal, 3));
         geometry.setIndex(indices);
         if (!normal) geometry.computeVertexNormals();
-        group.add(new Mesh(geometry, new MeshStandardMaterial({
-          color: colorOf(mesh.color),
-          metalness: 0.05,
-          roughness: 0.55,
-          side: DoubleSide
-        })));
+        const object = new Mesh(
+          geometry,
+          new MeshStandardMaterial({
+            color: colorOf(mesh.color),
+            metalness: 0.05,
+            roughness: 0.55,
+            side: DoubleSide
+          })
+        );
+        model.add(object);
+        geometry.computeBoundingBox();
+        if (geometry.boundingBox) box.union(geometry.boundingBox);
       }
-      if (group.children.length === 0) {
-        failed += 1;
-        continue;
+      if (model.children.length === 0 || box.isEmpty()) throw new Error("\u6CA1\u6709\u8BFB\u51FA\u53EF\u4EE5\u663E\u793A\u7684\u6A21\u578B\u3002");
+      frameModel(box, modelDirection, name);
+    }
+    function transformOf(values) {
+      const matrix = new Matrix4();
+      matrix.set(
+        values[0],
+        values[4],
+        values[8],
+        values[12] * 1e3,
+        values[1],
+        values[5],
+        values[9],
+        values[13] * 1e3,
+        values[2],
+        values[6],
+        values[10],
+        values[14] * 1e3,
+        values[3],
+        values[7],
+        values[11],
+        values[15]
+      );
+      return matrix;
+    }
+    async function openSolidWorks(url) {
+      showStatus("\u6B63\u5728\u8BFB\u53D6 SolidWorks");
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("SolidWorks \u7ED3\u679C\u6CA1\u6709\u8BFB\u5230\u3002");
+      const document2 = await response.json();
+      const parts = document2.parts || [];
+      if (parts.length === 0) throw new Error("\u6CA1\u6709\u8BC6\u522B\u5230 SolidWorks \u96F6\u4EF6\u3002");
+      clearModel();
+      const box = new Box3();
+      let shown = 0;
+      let failed = 0;
+      const occt = await getOcct();
+      for (const part of parts) {
+        if (!part.step) {
+          failed += 1;
+          continue;
+        }
+        const result = occt.ReadStepFile(new TextEncoder().encode(part.step), {
+          linearUnit: "millimeter",
+          linearDeflectionType: "bounding_box_ratio",
+          linearDeflection: 0.05,
+          angularDeflection: 0.5
+        });
+        const meshes = result && result.meshes ? result.meshes : [];
+        if (!result || !result.success || meshes.length === 0) {
+          failed += 1;
+          continue;
+        }
+        const group = new Group();
+        for (const mesh of meshes) {
+          const position = mesh.attributes && mesh.attributes.position && mesh.attributes.position.array;
+          const indices = flatIndex(mesh.index && mesh.index.array);
+          if (!position || !indices) continue;
+          const geometry = new BufferGeometry();
+          geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
+          const normal = mesh.attributes.normal && mesh.attributes.normal.array;
+          if (normal) geometry.setAttribute("normal", new Float32BufferAttribute(normal, 3));
+          geometry.setIndex(indices);
+          if (!normal) geometry.computeVertexNormals();
+          group.add(
+            new Mesh(
+              geometry,
+              new MeshStandardMaterial({
+                color: colorOf(mesh.color),
+                metalness: 0.05,
+                roughness: 0.55,
+                side: DoubleSide
+              })
+            )
+          );
+        }
+        if (group.children.length === 0) {
+          failed += 1;
+          continue;
+        }
+        group.matrixAutoUpdate = false;
+        group.matrix.copy(transformOf(part.transform || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
+        group.updateMatrixWorld(true);
+        model.add(group);
+        const bounds = new Box3().setFromObject(group);
+        if (!bounds.isEmpty()) box.union(bounds);
+        shown += 1;
       }
-      group.matrixAutoUpdate = false;
-      group.matrix.copy(transformOf(part.transform || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
-      group.updateMatrixWorld(true);
-      model.add(group);
-      const bounds = new Box3().setFromObject(group);
-      if (!bounds.isEmpty()) box.union(bounds);
-      shown += 1;
+      if (shown === 0 || box.isEmpty()) throw new Error("SolidWorks \u6CA1\u6709\u8BFB\u51FA\u53EF\u4EE5\u663E\u793A\u7684\u6A21\u578B\u3002");
+      frameModel(box, modelDirection, document2.name);
+      showStatus(
+        (document2.name || "SolidWorks") + " \xB7 " + shown + " \u4E2A\u96F6\u4EF6" + (failed ? "\uFF0C" + failed + " \u4E2A\u6CA1\u663E\u793A" : "")
+      );
     }
-    if (shown === 0 || box.isEmpty()) throw new Error("SolidWorks \u6CA1\u6709\u8BFB\u51FA\u53EF\u4EE5\u663E\u793A\u7684\u6A21\u578B\u3002");
-    frameModel(box,modelDirection,document2.name);
-    showStatus((document2.name || "SolidWorks") + " \xB7 " + shown + " \u4E2A\u96F6\u4EF6" + (failed ? "\uFF0C" + failed + " \u4E2A\u6CA1\u663E\u793A" : ""));
-  }
-  window.openSolidWorks = (url) => {
-    openSolidWorks(url).catch((error) => showStatus(error && error.message ? error.message : "SolidWorks \u8BFB\u53D6\u5931\u8D25\u3002"));
-  };
-  window.openStep = (url, name, cacheKey) => {
-    const loading = openStep(url, name, cacheKey);
-    loading.catch((error) => showStatus(error && error.message ? error.message : "\u8BFB\u53D6\u5931\u8D25\u3002"));
-    return loading;
-  };
-  document.getElementById("pick").onclick = () => {
-    if (globalThis.Android) Android.pick();
-    else showStatus("\u6587\u4EF6\u9009\u62E9\u53EA\u5728\u5B89\u88C5\u540E\u7684\u5E94\u7528\u91CC\u53EF\u7528\u3002");
-  };
-  document.getElementById("solid").onclick = () => {
-    if (globalThis.Android) Android.pickSolidWorks();
-    else showStatus("SolidWorks \u9009\u62E9\u53EA\u5728\u5B89\u88C5\u540E\u7684\u5E94\u7528\u91CC\u53EF\u7528\u3002");
-  };
-  window.showFileList = (payload) => {
-    let items = [];
-    try {
-      items = JSON.parse(payload) || [];
-    } catch (error) {
-      items = [];
-    }
-    sheetListEl.innerHTML = "";
-    sheetTitleEl.textContent = items.length ? "\u627E\u5230 " + items.length + " \u4E2A\u7ED8\u56FE\u6587\u4EF6" : "\u6CA1\u6709\u627E\u5230\u7ED8\u56FE\u6587\u4EF6";
-    for (const item of items) {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "fileRow";
-      const label = document.createElement("div");
-      label.textContent = item.name;
-      const ext = document.createElement("span");
-      ext.className = "ext";
-      const dot = item.name.lastIndexOf(".");
-      ext.textContent = dot > 0 ? item.name.slice(dot + 1).toUpperCase() : "";
-      row.appendChild(label);
-      row.appendChild(ext);
-      row.onclick = () => {
-        sheetEl.classList.remove("on");
-        if (globalThis.Android) Android.openDoc(item.uri);
-      };
-      sheetListEl.appendChild(row);
-    }
-    sheetEl.classList.add("on");
-  };
-  document.getElementById("sheetClose").onclick = () => sheetEl.classList.remove("on");
-  window.setView = (view2) => {
-    userMoved = true;
-    markView(view2);
-    const activeCamera = currentCamera();
-    const distance = activeCamera.position.distanceTo(controls.target);
-    const directions = {
-      front: frontDirection,
-      back: [0, 0, -1],
-      top: [0, 1, 1e-4],
-      right: [1, 0, 0],
-      left: [-1, 0, 0],
-      iso: [1, 0.8, 1]
+    window.openSolidWorks = (url) => {
+      openSolidWorks(url).catch(
+        (error) => showStatus(error && error.message ? error.message : "SolidWorks \u8BFB\u53D6\u5931\u8D25\u3002")
+      );
     };
-    const direction = directions[view2] || directions.iso;
-    const vector = new Vector3(direction[0], direction[1], direction[2]).normalize().multiplyScalar(distance);
-    activeCamera.position.copy(controls.target).add(vector);
-    activeCamera.lookAt(controls.target);
-    controls.update();
-    showStatus("\u89C6\u89D2 \xB7 " + view2);
-  };
-  var wireframeOn = false;
-  var sectionPlanes = {
-    x: new Plane(new Vector3(-1, 0, 0), 0),
-    y: new Plane(new Vector3(0, -1, 0), 0),
-    z: new Plane(new Vector3(0, 0, -1), 0)
-  };
-  var sectionEnabled = { x: false, y: false, z: false };
-  renderer.localClippingEnabled = true;
-  function activePlanes() {
-    return Object.keys(sectionEnabled).filter(k => sectionEnabled[k]).map(k => sectionPlanes[k]);
-  }
-  function applyDisplayMode() {
-    const planes=activePlanes();
-    model.traverse((child) => {
-      if (!child.isMesh || !child.material) return;
-      const materials = Array.isArray(child.material) ? child.material : [child.material];
-      for (const material of materials) {
-        material.wireframe = wireframeOn;
-        material.clippingPlanes = planes.length > 0 ? planes : null;
-        material.needsUpdate = true;
+    window.openStep = (url, name, cacheKey) => {
+      const loading = openStep(url, name, cacheKey);
+      loading.catch((error) => showStatus(error && error.message ? error.message : "\u8BFB\u53D6\u5931\u8D25\u3002"));
+      return loading;
+    };
+    document.getElementById("pick").onclick = () => {
+      if (globalThis.Android) Android.pick();
+      else showStatus("\u6587\u4EF6\u9009\u62E9\u53EA\u5728\u5B89\u88C5\u540E\u7684\u5E94\u7528\u91CC\u53EF\u7528\u3002");
+    };
+    document.getElementById("solid").onclick = () => {
+      if (globalThis.Android) Android.pickSolidWorks();
+      else showStatus("SolidWorks \u9009\u62E9\u53EA\u5728\u5B89\u88C5\u540E\u7684\u5E94\u7528\u91CC\u53EF\u7528\u3002");
+    };
+    window.showFileList = (payload) => {
+      let items = [];
+      try {
+        items = JSON.parse(payload) || [];
+      } catch (error) {
+        items = [];
       }
-    });
-    if (partHighlight) partHighlight.material.clippingPlanes=planes;
-  }
-  function invalidatePicks() {
-    resetPicks(); featureTool?.reset();
-  }
-  window.toggleWireframe = () => {
-    wireframeOn = !wireframeOn;
-    applyDisplayMode();
-    showStatus(wireframeOn ? "\u7EBF\u6846\u6A21\u5F0F" : "\u7740\u8272\u6A21\u5F0F");
-  };
-  window.toggleSection = () => {
-    sectionEnabled.x = !sectionEnabled.x;
-    invalidatePicks();
-    applyDisplayMode();
-    showStatus(sectionEnabled.x ? "\u5256\u5207\u5F00\u542F\uFF08X \u65B9\u5411\uFF09" : "\u5256\u5207\u5173\u95ED");
-  };
-  window.toggleSectionAxis = (axis) => {
-    const key2 = String(axis || "x").toLowerCase();
-    if (!Object.hasOwn(sectionEnabled,key2)) return;
-    sectionEnabled[key2] = !sectionEnabled[key2];
-    invalidatePicks();
-    applyDisplayMode();
-    showStatus("\u5256\u5207 " + key2.toUpperCase() + (sectionEnabled[key2] ? " \u5F00\u542F" : " \u5173\u95ED"));
-  };
-  window.setSectionAxisOffset = (axis, value) => {
-    const key2 = String(axis || "x").toLowerCase();
-    if (!Object.hasOwn(sectionPlanes,key2) || !Number.isFinite(Number(value))) return;
-    sectionPlanes[key2].constant = Number(value) || 0;
-    invalidatePicks();
-    applyDisplayMode();
-  };
-  window.setSectionOffset = (value) => {
-    window.setSectionAxisOffset("x", value);
-  };
-  var measureMode = false;
-  var measureFirst = null;
-  var measureLine = null;
-  var raycaster = new Raycaster();
-  function clearMeasurement() {
-    if (measureLine) {
-      scene.remove(measureLine);
-      measureLine.geometry.dispose();
-      measureLine.material.dispose();
-      measureLine = null;
-    }
-    measureFirst = null;
-  }
-  function cast(event) {
-    const rect = renderer.domElement.getBoundingClientRect();
-    const pointer = new Vector2(
-      (event.clientX - rect.left) / rect.width * 2 - 1,
-      -((event.clientY - rect.top) / rect.height) * 2 + 1
-    );
-    currentCamera().updateMatrixWorld();
-    raycaster.setFromCamera(pointer, currentCamera());
-    return raycaster.ray;
-  }
-  function retained(point) {
-    return Object.keys(sectionEnabled).every(k => !sectionEnabled[k] || sectionPlanes[k].distanceToPoint(point)>=-1e-6);
-  }
-  function visibleBranch(obj) {
-    for (let child=obj; child; child=child.parent) if (!child.visible) return false;
-    return true;
-  }
-  function partShift(index) { return new Vector3().fromArray(partRanges[index]?.shift || zeroShift); }
-  function pickArmHit(event) {
-    cast(event); model.updateMatrixWorld(true);
-    const hit=raycaster.intersectObjects(model.children,true).find(h => visibleBranch(h.object) && retained(h.point));
-    if (!hit) return null;
-    const part=partAt(hit);
-    if (!part) return null;
-    hit.partIndex=part.index; hit.triangle=part.triangle;
-    hit.design=hit.point.clone().sub(partShift(part.index));
-    return hit;
-  }
-  function resetPicks() {
-    clearMeasurement(); anglePicks=[]; armNoteDraft=null; partPress=null;
-    document.getElementById("arm-note-form").hidden=true;
-  }
-  function pickMode(mode) {
-    featureTool?.close(); resetPicks();
-    measureMode=mode==="distance"; angleMode=mode==="angle"; areaMode=mode==="area"; armNoteMode=mode==="note";
-  }
-  window.measureDistance = (a, b) => a.distanceTo(b);
-  window.measureCoordinates = (x1, y1, z1, x2, y2, z2) => {
-    const a = new Vector3(x1, y1, z1);
-    const b = new Vector3(x2, y2, z2);
-    return Math.round(a.distanceTo(b) * 100) / 100;
-  };
-  window.toggleMeasure = () => {
-    pickMode(measureMode ? "rotate" : "distance");
-    showStatus(measureMode ? "\u6D4B\u8DDD\uFF1A\u70B9\u6A21\u578B\u4E0A\u4E24\u70B9" : "\u6D4B\u8DDD\u5173\u95ED");
-  };
-  function measureTap(hit) {
-    if (!measureFirst) {
-      clearMeasurement(); measureFirst=hit;
-      showStatus("\u5DF2\u9009\u8D77\u70B9\uFF0C\u518D\u70B9\u7EC8\u70B9");
-      return;
-    }
-    const distance=measureFirst.design.distanceTo(hit.design);
-    const geometry=new BufferGeometry().setFromPoints([measureFirst.point,hit.point]);
-    const material = new LineBasicMaterial({ color: 16765286, depthTest: false });
-    measureLine = new Line(geometry, material);
-    scene.add(measureLine);
-    showStatus(`${explodeValue ? "装配原位" : ""}距离 ${Math.round(distance*100)/100} 毫米`);
-    measureFirst = null;
-  }
-  var orthographic = false;
-  var orthoCamera = null;
-  function currentCamera() {
-    return orthographic && orthoCamera ? orthoCamera : camera;
-  }
-  function setOrthoHeight(half) {
-    orthoCamera.top=half; orthoCamera.bottom=-half;
-    orthoCamera.right=half*camera.aspect; orthoCamera.left=-orthoCamera.right;
-    orthoCamera.updateProjectionMatrix();
-  }
-  function setProjection(next) {
-    if (orthographic===next) return;
-    const source=currentCamera();
-    if (!orthoCamera) orthoCamera=new OrthographicCamera(-1,1,1,-1,camera.near,camera.far);
-    orthographic=next;
-    const target=currentCamera();
-    target.position.copy(source.position); target.up.copy(source.up); target.quaternion.copy(source.quaternion);
-    target.near=source.near; target.far=source.far;
-    const tan=Math.tan(camera.fov*Math.PI/360);
-    if (next) {
-      target.zoom=1; setOrthoHeight(source.position.distanceTo(controls.target)*tan/source.zoom);
-    } else {
-      target.position.sub(controls.target).setLength(source.top/source.zoom/tan).add(controls.target); target.zoom=1;
-    }
-    controls.object=target; target.updateProjectionMatrix(); controls.update();
-  }
-  window.toggleProjection = () => {
-    setProjection(!orthographic);
-    showStatus(orthographic ? "\u6B63\u4EA4\u6295\u5F71" : "\u900F\u89C6\u6295\u5F71");
-  };
-  var areaMode = false;
-  var armNotes = [];
-  var armNoteDraft = null;
-  var armNoteMode = false;
-  var angleMode = false;
-  var anglePicks = [];
-  window.cadToolActive = () => !!(featureTool?.active() || measureMode || areaMode || angleMode || armNoteMode);
-  window.setArmTool = (tool) => {
-    pickMode(tool);
-    showStatus({ rotate:"拖动旋转装配", explode:"拖动滑块调整爆炸程度", distance:"测距：点模型上两点", area:"面积：点选零件，估算其网格表面积", note:"点选模型表面添加标注" }[tool]);
-  };
-  window.clearArmNoteDraft = () => { armNoteDraft = null; };
-  function noteTap(hit) {
-    armNoteDraft={point:hit.design,partIndex:hit.partIndex};
-    window.WorkspaceUI?.noteSelected();
-  }
-  function appendNote(text,draft) {
-    const label = document.createElement("button");
-    label.type = "button"; label.className = "arm-note"; label.textContent = text;
-    label.setAttribute("aria-label", "删除标注：" + text);
-    const note={...draft,label};
-    label.onclick = () => { armNotes.splice(armNotes.indexOf(note), 1); label.remove(); };
-    renderer.domElement.parentElement.append(label); armNotes.push(note);
-  }
-  window.addArmNote = (text) => {
-    if (!text || !armNoteDraft) return false;
-    if (armNotes.length >= 20) { showStatus("最多添加 20 条标注，请先删除一条"); return false; }
-    appendNote(text,armNoteDraft); armNoteDraft=null;
-    showStatus("标注已添加，点击标注可删除");
-    return true;
-  };
-  function updateArmNotes() {
-    for (const {point,partIndex,label} of armNotes) {
-      const p=point.clone().add(partShift(partIndex));
-      label.hidden=!(partRanges.length ? partVisibility[partIndex] : model.children[partIndex]?.visible) || !retained(p);
-      if (label.hidden) continue;
-      p.project(currentCamera());
-      label.hidden=Math.abs(p.x)>1 || Math.abs(p.y)>1 || Math.abs(p.z)>1;
-      if (!label.hidden) { label.style.left = `${(p.x+1)*50}%`; label.style.top = `${(1-p.y)*50}%`; }
-    }
-  }
-  function geometryArea(hit) {
-    const {positions,index,first,count,matrix}=meshFor(hit.object,hit.partIndex);
-    const v=[new Vector3(),new Vector3(),new Vector3()];
-    let total=0;
-    for (let i=first;i<first+count;i+=3) {
-      for (let j=0;j<3;j++) {
-        v[j].fromArray(positions,3*(index?index[i+j]:i+j));
-        if (matrix) v[j].applyMatrix4(hit.object.matrixWorld);
+      sheetListEl.innerHTML = "";
+      sheetTitleEl.textContent = items.length ? "\u627E\u5230 " + items.length + " \u4E2A\u7ED8\u56FE\u6587\u4EF6" : "\u6CA1\u6709\u627E\u5230\u7ED8\u56FE\u6587\u4EF6";
+      for (const item of items) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "fileRow";
+        const label = document.createElement("div");
+        label.textContent = item.name;
+        const ext = document.createElement("span");
+        ext.className = "ext";
+        const dot = item.name.lastIndexOf(".");
+        ext.textContent = dot > 0 ? item.name.slice(dot + 1).toUpperCase() : "";
+        row.appendChild(label);
+        row.appendChild(ext);
+        row.onclick = () => {
+          sheetEl.classList.remove("on");
+          if (globalThis.Android) Android.openDoc(item.uri);
+        };
+        sheetListEl.appendChild(row);
       }
-      total+=v[1].sub(v[0]).cross(v[2].sub(v[0])).length()*0.5;
+      sheetEl.classList.add("on");
+    };
+    document.getElementById("sheetClose").onclick = () => sheetEl.classList.remove("on");
+    window.setView = (view2) => {
+      userMoved = true;
+      markView(view2);
+      const activeCamera = currentCamera();
+      const distance = activeCamera.position.distanceTo(controls.target);
+      const directions = {
+        front: frontDirection,
+        back: [0, 0, -1],
+        top: [0, 1, 1e-4],
+        right: [1, 0, 0],
+        left: [-1, 0, 0],
+        iso: [1, 0.8, 1]
+      };
+      const direction = directions[view2] || directions.iso;
+      const vector = new Vector3(direction[0], direction[1], direction[2]).normalize().multiplyScalar(distance);
+      activeCamera.position.copy(controls.target).add(vector);
+      activeCamera.lookAt(controls.target);
+      controls.update();
+      showStatus("\u89C6\u89D2 \xB7 " + view2);
+    };
+    var wireframeOn = false;
+    var sectionPlanes = {
+      x: new Plane(new Vector3(-1, 0, 0), 0),
+      y: new Plane(new Vector3(0, -1, 0), 0),
+      z: new Plane(new Vector3(0, 0, -1), 0)
+    };
+    var sectionEnabled = { x: false, y: false, z: false };
+    renderer.localClippingEnabled = true;
+    function activePlanes() {
+      return Object.keys(sectionEnabled).filter((k) => sectionEnabled[k]).map((k) => sectionPlanes[k]);
     }
-    return total;
-  }
-  window.toggleAreaMeasure = () => {
-    pickMode(areaMode ? "rotate" : "area");
-    showStatus(areaMode ? "\u9762\u79EF\uFF1A\u70B9\u4E00\u4E2A\u9762" : "\u9762\u79EF\u6D4B\u91CF\u5173\u95ED");
-  };
-  window.toggleAngleMeasure = () => {
-    pickMode(angleMode ? "rotate" : "angle");
-    showStatus(angleMode ? "\u89D2\u5EA6\uFF1A\u4F9D\u6B21\u70B9\u4E09\u70B9" : "\u89D2\u5EA6\u6D4B\u91CF\u5173\u95ED");
-  };
-  function angleTap(hit) {
+    function applyDisplayMode() {
+      const planes = activePlanes();
+      model.traverse((child) => {
+        if (!child.isMesh || !child.material) return;
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        for (const material of materials) {
+          material.wireframe = wireframeOn;
+          material.clippingPlanes = planes.length > 0 ? planes : null;
+          material.needsUpdate = true;
+        }
+      });
+      if (partHighlight) partHighlight.material.clippingPlanes = planes;
+    }
+    function invalidatePicks() {
+      resetPicks();
+      featureTool?.reset();
+    }
+    window.toggleWireframe = () => {
+      wireframeOn = !wireframeOn;
+      applyDisplayMode();
+      showStatus(wireframeOn ? "\u7EBF\u6846\u6A21\u5F0F" : "\u7740\u8272\u6A21\u5F0F");
+    };
+    window.toggleSection = () => {
+      sectionEnabled.x = !sectionEnabled.x;
+      invalidatePicks();
+      applyDisplayMode();
+      showStatus(sectionEnabled.x ? "\u5256\u5207\u5F00\u542F\uFF08X \u65B9\u5411\uFF09" : "\u5256\u5207\u5173\u95ED");
+    };
+    window.toggleSectionAxis = (axis) => {
+      const key2 = String(axis || "x").toLowerCase();
+      if (!Object.hasOwn(sectionEnabled, key2)) return;
+      sectionEnabled[key2] = !sectionEnabled[key2];
+      invalidatePicks();
+      applyDisplayMode();
+      showStatus("\u5256\u5207 " + key2.toUpperCase() + (sectionEnabled[key2] ? " \u5F00\u542F" : " \u5173\u95ED"));
+    };
+    window.setSectionAxisOffset = (axis, value) => {
+      const key2 = String(axis || "x").toLowerCase();
+      if (!Object.hasOwn(sectionPlanes, key2) || !Number.isFinite(Number(value))) return;
+      sectionPlanes[key2].constant = Number(value) || 0;
+      invalidatePicks();
+      applyDisplayMode();
+    };
+    window.setSectionOffset = (value) => {
+      window.setSectionAxisOffset("x", value);
+    };
+    var measureMode = false;
+    var measureFirst = null;
+    var measureLine = null;
+    var raycaster = new Raycaster();
+    function clearMeasurement() {
+      if (measureLine) {
+        scene.remove(measureLine);
+        measureLine.geometry.dispose();
+        measureLine.material.dispose();
+        measureLine = null;
+      }
+      measureFirst = null;
+    }
+    function cast(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const pointer = new Vector2(
+        (event.clientX - rect.left) / rect.width * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      currentCamera().updateMatrixWorld();
+      raycaster.setFromCamera(pointer, currentCamera());
+      return raycaster.ray;
+    }
+    function retained(point) {
+      return Object.keys(sectionEnabled).every(
+        (k) => !sectionEnabled[k] || sectionPlanes[k].distanceToPoint(point) >= -1e-6
+      );
+    }
+    function visibleBranch(obj) {
+      for (let child = obj; child; child = child.parent) if (!child.visible) return false;
+      return true;
+    }
+    function partShift(index) {
+      return new Vector3().fromArray(partRanges[index]?.shift || zeroShift);
+    }
+    function pickArmHit(event) {
+      cast(event);
+      model.updateMatrixWorld(true);
+      const hit = raycaster.intersectObjects(model.children, true).find((h) => visibleBranch(h.object) && retained(h.point));
+      if (!hit) return null;
+      const part = partAt(hit);
+      if (!part) return null;
+      hit.partIndex = part.index;
+      hit.triangle = part.triangle;
+      hit.design = hit.point.clone().sub(partShift(part.index));
+      return hit;
+    }
+    function resetPicks() {
+      clearMeasurement();
+      anglePicks = [];
+      armNoteDraft = null;
+      partPress = null;
+      document.getElementById("arm-note-form").hidden = true;
+    }
+    function pickMode(mode) {
+      featureTool?.close();
+      resetPicks();
+      measureMode = mode === "distance";
+      angleMode = mode === "angle";
+      areaMode = mode === "area";
+      armNoteMode = mode === "note";
+    }
+    window.measureDistance = (a, b) => a.distanceTo(b);
+    window.measureCoordinates = (x1, y1, z1, x2, y2, z2) => {
+      const a = new Vector3(x1, y1, z1);
+      const b = new Vector3(x2, y2, z2);
+      return Math.round(a.distanceTo(b) * 100) / 100;
+    };
+    window.toggleMeasure = () => {
+      pickMode(measureMode ? "rotate" : "distance");
+      showStatus(measureMode ? "\u6D4B\u8DDD\uFF1A\u70B9\u6A21\u578B\u4E0A\u4E24\u70B9" : "\u6D4B\u8DDD\u5173\u95ED");
+    };
+    function measureTap(hit) {
+      if (!measureFirst) {
+        clearMeasurement();
+        measureFirst = hit;
+        showStatus("\u5DF2\u9009\u8D77\u70B9\uFF0C\u518D\u70B9\u7EC8\u70B9");
+        return;
+      }
+      const distance = measureFirst.design.distanceTo(hit.design);
+      const geometry = new BufferGeometry().setFromPoints([measureFirst.point, hit.point]);
+      const material = new LineBasicMaterial({ color: 16765286, depthTest: false });
+      measureLine = new Line(geometry, material);
+      scene.add(measureLine);
+      showStatus(`${explodeValue ? "\u88C5\u914D\u539F\u4F4D" : ""}\u8DDD\u79BB ${Math.round(distance * 100) / 100} \u6BEB\u7C73`);
+      measureFirst = null;
+    }
+    var orthographic = false;
+    var orthoCamera = null;
+    function currentCamera() {
+      return orthographic && orthoCamera ? orthoCamera : camera;
+    }
+    function setOrthoHeight(half) {
+      orthoCamera.top = half;
+      orthoCamera.bottom = -half;
+      orthoCamera.right = half * camera.aspect;
+      orthoCamera.left = -orthoCamera.right;
+      orthoCamera.updateProjectionMatrix();
+    }
+    function setProjection(next) {
+      if (orthographic === next) return;
+      const source = currentCamera();
+      if (!orthoCamera) orthoCamera = new OrthographicCamera(-1, 1, 1, -1, camera.near, camera.far);
+      orthographic = next;
+      const target = currentCamera();
+      target.position.copy(source.position);
+      target.up.copy(source.up);
+      target.quaternion.copy(source.quaternion);
+      target.near = source.near;
+      target.far = source.far;
+      const tan = Math.tan(camera.fov * Math.PI / 360);
+      if (next) {
+        target.zoom = 1;
+        setOrthoHeight(source.position.distanceTo(controls.target) * tan / source.zoom);
+      } else {
+        target.position.sub(controls.target).setLength(source.top / source.zoom / tan).add(controls.target);
+        target.zoom = 1;
+      }
+      controls.object = target;
+      target.updateProjectionMatrix();
+      controls.update();
+    }
+    window.toggleProjection = () => {
+      setProjection(!orthographic);
+      showStatus(orthographic ? "\u6B63\u4EA4\u6295\u5F71" : "\u900F\u89C6\u6295\u5F71");
+    };
+    var areaMode = false;
+    var armNotes = [];
+    var armNoteDraft = null;
+    var armNoteMode = false;
+    var angleMode = false;
+    var anglePicks = [];
+    window.cadToolActive = () => !!(featureTool?.active() || measureMode || areaMode || angleMode || armNoteMode);
+    window.setArmTool = (tool) => {
+      pickMode(tool);
+      showStatus(
+        {
+          rotate: "\u62D6\u52A8\u65CB\u8F6C\u88C5\u914D",
+          explode: "\u62D6\u52A8\u6ED1\u5757\u8C03\u6574\u7206\u70B8\u7A0B\u5EA6",
+          distance: "\u6D4B\u8DDD\uFF1A\u70B9\u6A21\u578B\u4E0A\u4E24\u70B9",
+          area: "\u9762\u79EF\uFF1A\u70B9\u9009\u96F6\u4EF6\uFF0C\u4F30\u7B97\u5176\u7F51\u683C\u8868\u9762\u79EF",
+          note: "\u70B9\u9009\u6A21\u578B\u8868\u9762\u6DFB\u52A0\u6807\u6CE8"
+        }[tool]
+      );
+    };
+    window.clearArmNoteDraft = () => {
+      armNoteDraft = null;
+    };
+    function noteTap(hit) {
+      armNoteDraft = { point: hit.design, partIndex: hit.partIndex };
+      window.WorkspaceUI?.noteSelected();
+    }
+    function appendNote(text, draft) {
+      const label = document.createElement("button");
+      label.type = "button";
+      label.className = "arm-note";
+      label.textContent = text;
+      label.setAttribute("aria-label", "\u5220\u9664\u6807\u6CE8\uFF1A" + text);
+      const note = { ...draft, label };
+      label.onclick = () => {
+        armNotes.splice(armNotes.indexOf(note), 1);
+        label.remove();
+      };
+      renderer.domElement.parentElement.append(label);
+      armNotes.push(note);
+    }
+    window.addArmNote = (text) => {
+      if (!text || !armNoteDraft) return false;
+      if (armNotes.length >= 20) {
+        showStatus("\u6700\u591A\u6DFB\u52A0 20 \u6761\u6807\u6CE8\uFF0C\u8BF7\u5148\u5220\u9664\u4E00\u6761");
+        return false;
+      }
+      appendNote(text, armNoteDraft);
+      armNoteDraft = null;
+      showStatus("\u6807\u6CE8\u5DF2\u6DFB\u52A0\uFF0C\u70B9\u51FB\u6807\u6CE8\u53EF\u5220\u9664");
+      return true;
+    };
+    function updateArmNotes() {
+      for (const { point, partIndex, label } of armNotes) {
+        const p = point.clone().add(partShift(partIndex));
+        label.hidden = !(partRanges.length ? partVisibility[partIndex] : model.children[partIndex]?.visible) || !retained(p);
+        if (label.hidden) continue;
+        p.project(currentCamera());
+        label.hidden = Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1;
+        if (!label.hidden) {
+          label.style.left = `${(p.x + 1) * 50}%`;
+          label.style.top = `${(1 - p.y) * 50}%`;
+        }
+      }
+    }
+    function geometryArea(hit) {
+      const { positions, index, first, count, matrix } = meshFor(hit.object, hit.partIndex);
+      const v = [new Vector3(), new Vector3(), new Vector3()];
+      let total = 0;
+      for (let i = first; i < first + count; i += 3) {
+        for (let j = 0; j < 3; j++) {
+          v[j].fromArray(positions, 3 * (index ? index[i + j] : i + j));
+          if (matrix) v[j].applyMatrix4(hit.object.matrixWorld);
+        }
+        total += v[1].sub(v[0]).cross(v[2].sub(v[0])).length() * 0.5;
+      }
+      return total;
+    }
+    window.toggleAreaMeasure = () => {
+      pickMode(areaMode ? "rotate" : "area");
+      showStatus(areaMode ? "\u9762\u79EF\uFF1A\u70B9\u4E00\u4E2A\u9762" : "\u9762\u79EF\u6D4B\u91CF\u5173\u95ED");
+    };
+    window.toggleAngleMeasure = () => {
+      pickMode(angleMode ? "rotate" : "angle");
+      showStatus(angleMode ? "\u89D2\u5EA6\uFF1A\u4F9D\u6B21\u70B9\u4E09\u70B9" : "\u89D2\u5EA6\u6D4B\u91CF\u5173\u95ED");
+    };
+    function angleTap(hit) {
       anglePicks.push(hit.design);
       if (anglePicks.length < 3) {
         showStatus("\u89D2\u5EA6\uFF1A\u5DF2\u9009 " + anglePicks.length + " \u70B9\uFF0C\u518D\u70B9 " + (3 - anglePicks.length) + " \u70B9");
@@ -21612,698 +21721,909 @@ void main() {
       }
       const v1 = anglePicks[0].clone().sub(anglePicks[1]);
       const v2 = anglePicks[2].clone().sub(anglePicks[1]);
-      if (!v1.lengthSq() || !v2.lengthSq()) { anglePicks=[]; showStatus("测量点重合，请重选"); return; }
+      if (!v1.lengthSq() || !v2.lengthSq()) {
+        anglePicks = [];
+        showStatus("\u6D4B\u91CF\u70B9\u91CD\u5408\uFF0C\u8BF7\u91CD\u9009");
+        return;
+      }
       const deg = v1.angleTo(v2) * 180 / Math.PI;
       showStatus("\u89D2\u5EA6 " + Math.round(deg * 10) / 10 + " \u5EA6");
       anglePicks = [];
-  }
-  var partRanges = [];
-  var fullIndexArray = null;
-  var activeGeometry = null;
-  var partVisibility = [];
-  var originalPositions = null;
-  var modelCenter = { x: 0, y: 0, z: 0 };
-  var modelSize = 0;
-  window.setExplode = (t, reframe=true) => {
-    try {
-      const value=Math.max(0,Math.min(1,Number(t)||0));
-      if (!activeGeometry || !originalPositions || partRanges.length === 0) return;
-      if (value!==explodeValue) invalidatePicks();
-      explodeValue=value;
-      for (const el of document.querySelectorAll("#arm-explode,#parts input[type=range]")) el.value=String(value*100);
-      const pos = activeGeometry.getAttribute("position").array;
-      const vertexTotal = pos.length / 3;
+    }
+    var partRanges = [];
+    var fullIndexArray = null;
+    var activeGeometry = null;
+    var partVisibility = [];
+    var originalPositions = null;
+    var modelCenter = { x: 0, y: 0, z: 0 };
+    var modelSize = 0;
+    window.setExplode = (t, reframe = true) => {
+      try {
+        const value = Math.max(0, Math.min(1, Number(t) || 0));
+        if (!activeGeometry || !originalPositions || partRanges.length === 0) return;
+        if (value !== explodeValue) invalidatePicks();
+        explodeValue = value;
+        for (const el of document.querySelectorAll("#arm-explode,#parts input[type=range]"))
+          el.value = String(value * 100);
+        const pos = activeGeometry.getAttribute("position").array;
+        const vertexTotal = pos.length / 3;
+        for (let p = 0; p < partRanges.length; p++) {
+          const part = partRanges[p];
+          const start = Math.max(0, Math.min(part.vfirst, vertexTotal));
+          const end = Math.max(start, Math.min(part.vfirst + part.vcount, vertexTotal));
+          if (end - start <= 0) continue;
+          if (!part.direction) {
+            const center = new Vector3(), vtx = new Vector3();
+            for (let v = start; v < end; v++) center.add(vtx.fromArray(originalPositions, v * 3));
+            center.divideScalar(end - start).sub(modelCenter);
+            if (center.length() < (modelSize || 1) * 0.02) center.set(0, 0, 1);
+            part.direction = center.normalize();
+          }
+          part.shift = part.direction.clone().multiplyScalar((modelSize || 1) * 0.9 * value).toArray();
+          const [dx, dy, dz] = part.shift;
+          for (let v = start; v < end; v++) {
+            pos[v * 3] = originalPositions[v * 3] + dx;
+            pos[v * 3 + 1] = originalPositions[v * 3 + 1] + dy;
+            pos[v * 3 + 2] = originalPositions[v * 3 + 2] + dz;
+          }
+        }
+        activeGeometry.getAttribute("position").needsUpdate = true;
+        for (const child of model.children) {
+          child.geometry.boundingSphere = null;
+          child.geometry.boundingBox = null;
+        }
+        activeGeometry.computeBoundingBox();
+        lastBox = activeGeometry.boundingBox;
+        if (reframe) fit(lastBox);
+      } catch (error) {
+        console.error("setExplode failed", error);
+      }
+    };
+    function renderBom(target) {
+      const bom = [];
+      for (const part of partRanges) {
+        if (part.bom === false) continue;
+        const existing = bom.find((item) => item.name === part.name);
+        if (existing) existing.count += 1;
+        else bom.push({ name: part.name, count: 1 });
+      }
+      bom.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      target.innerHTML = "";
+      const title = document.createElement("div");
+      title.textContent = "BOM " + bom.length + " \u9879";
+      title.style.cssText = "opacity:.7;margin:6px 0 4px;";
+      target.appendChild(title);
+      for (const item of bom) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;gap:6px;justify-content:space-between;";
+        const name = document.createElement("span");
+        name.textContent = item.name.length > 28 ? item.name.slice(0, 28) + "\u2026" : item.name;
+        const count = document.createElement("span");
+        count.textContent = "\xD7" + item.count;
+        row.appendChild(name);
+        row.appendChild(count);
+        target.appendChild(row);
+      }
+    }
+    function ensurePartsPanel() {
+      let panel = document.getElementById("parts");
+      if (panel) return panel;
+      panel = document.createElement("div");
+      panel.id = "parts";
+      panel.style.cssText = "position:absolute;left:12px;bottom:12px;max-height:40%;overflow:auto;padding:8px 10px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--text);max-width:60%;";
+      document.getElementById("stage").appendChild(panel);
+      return panel;
+    }
+    var partGroups = [];
+    var partHighlight = null;
+    var partPress = null;
+    function clearPartHighlight() {
+      if (!partHighlight) return;
+      partHighlight.removeFromParent();
+      partHighlight.geometry.dispose();
+      partHighlight.material.dispose();
+      partHighlight = null;
+    }
+    window.highlightAssemblyParts = (indices) => {
+      if (!activeGeometry || !fullIndexArray || !indices.length) return false;
+      const spans = indices.filter((i) => partRanges[i]?.count > 0);
+      if (!spans.length) return false;
+      clearPartHighlight();
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", activeGeometry.getAttribute("position"));
+      const triangles = [];
+      const reveal = spans.some((i) => !partVisibility[i]);
+      for (const i of spans) {
+        partVisibility[i] = true;
+        const part = partRanges[i];
+        for (let at = part.first; at < part.first + part.count; at++) triangles.push(fullIndexArray[at]);
+      }
+      if (reveal) applyPartVisibility();
+      geometry.setIndex(new BufferAttribute(new Uint32Array(triangles), 1));
+      partHighlight = new Mesh(
+        geometry,
+        new MeshBasicMaterial({
+          color: 4580795,
+          side: DoubleSide,
+          opacity: 0.72,
+          transparent: true,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2
+        })
+      );
+      partHighlight.frustumCulled = false;
+      partHighlight.raycast = () => {
+      };
+      partHighlight.material.clippingPlanes = activePlanes();
+      scene.add(partHighlight);
+      return true;
+    };
+    window.assemblyPartDraft = (index) => {
+      const part = partRanges[index];
+      if (!part || !originalPositions || !fullIndexArray || !part.count || part.count > 12e4) return null;
+      const points = /* @__PURE__ */ new Map(), edges = /* @__PURE__ */ new Map();
+      const axes = [0, 1, 2];
+      const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      function point(id) {
+        if (points.has(id)) return points.get(id);
+        const p = axes.map((axis) => originalPositions[id * 3 + axis]);
+        axes.forEach((axis) => {
+          min[axis] = Math.min(min[axis], p[axis]);
+          max[axis] = Math.max(max[axis], p[axis]);
+        });
+        const vertex2 = { p, key: p.map((value) => Math.round(value * 1e3)).join(",") };
+        points.set(id, vertex2);
+        return vertex2;
+      }
+      for (let i = part.first; i < part.first + part.count; i += 3) {
+        const corners = [0, 1, 2].map((offset) => point(fullIndexArray[i + offset]));
+        const vectors = corners.map(({ p }) => new Vector3(...p));
+        const normal = vectors[1].sub(vectors[0]).cross(vectors[2].sub(vectors[0])).normalize();
+        for (const [start, end] of [
+          [0, 1],
+          [1, 2],
+          [2, 0]
+        ]) {
+          const a = corners[start], b = corners[end];
+          if (a.key === b.key) continue;
+          const key2 = [a.key, b.key].sort().join("|");
+          const edge = edges.get(key2);
+          if (edge) {
+            edge.count++;
+            edge.feature ||= normal.dot(edge.normal) < 0.97;
+          } else edges.set(key2, { a: a.p, b: b.p, normal, count: 1, feature: false });
+        }
+      }
+      const lines = [...edges.values()].filter((edge) => edge.count === 1 || edge.feature);
+      if (!lines.length || lines.length > 16e3) return null;
+      const extents = max.map((value, i) => value - min[i]);
+      const scale = 140 / Math.max(1, ...extents);
+      const paths = [
+        [0, 2],
+        [0, 1],
+        [1, 2]
+      ].map(([x, y]) => {
+        const seen = /* @__PURE__ */ new Set();
+        function coordinates(p) {
+          return `${(12 + (p[x] - min[x]) * scale).toFixed(1)} ${(152 - (p[y] - min[y]) * scale).toFixed(1)}`;
+        }
+        for (const { a, b } of lines) {
+          const pair = [coordinates(a), coordinates(b)].sort();
+          if (pair[0] !== pair[1]) seen.add(`M${pair[0]}L${pair[1]}`);
+        }
+        return [...seen].join("");
+      });
+      const vertices = [...points.values()].map(({ p }) => p);
+      const anchors = [
+        [0, 2],
+        [2, 0],
+        [1, 0]
+      ].map(([axis, cross]) => {
+        const ends = [min[axis], max[axis]];
+        return ends.map((end) => vertices.find((p) => p[axis] === end)[cross] - min[cross]);
+      });
+      return { dimensions: extents.map((value) => value.toFixed(2)).join(" \xD7 "), extents, anchors, paths };
+    };
+    function partAt(hit) {
+      if (!partRanges.length || !fullIndexArray) {
+        let root = hit.object;
+        while (root.parent && root.parent !== model) root = root.parent;
+        const index = model.children.indexOf(root);
+        return index < 0 ? null : { index, triangle: hit.faceIndex };
+      }
+      const group = partGroups.find((group2) => group2.geometry === hit.object.geometry);
+      let corner = hit.faceIndex * 3;
+      const indices = group?.parts ?? partRanges.keys();
+      for (const index of indices) {
+        if (!partVisibility[index]) continue;
+        if (corner < partRanges[index].count) return { index, triangle: corner / 3 };
+        corner -= partRanges[index].count;
+      }
+      return null;
+    }
+    renderer.domElement.addEventListener("pointerdown", (event) => {
+      partPress = event.isPrimary && event.button === 0 ? [event.clientX, event.clientY] : null;
+    });
+    renderer.domElement.addEventListener("pointercancel", () => {
+      partPress = null;
+    });
+    renderer.domElement.addEventListener("pointerup", (event) => {
+      const start = partPress;
+      partPress = null;
+      if (!start || !event.isPrimary || Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 6 || quickMenu)
+        return;
+      if (featureTool?.active()) return featureTool.tap(event);
+      const tool = measureMode || areaMode || angleMode || armNoteMode;
+      if (!tool && !window.RobotoRepo?.assemblyReady()) return;
+      const hit = pickArmHit(event);
+      if (!hit) {
+        if (tool) showStatus("\u8BF7\u70B9\u9009\u53EF\u89C1\u7684\u96F6\u4EF6\u8868\u9762");
+        return;
+      }
+      if (measureMode) return measureTap(hit);
+      if (armNoteMode) return noteTap(hit);
+      if (angleMode) return angleTap(hit);
+      if (areaMode) {
+        if (!hit.object.isMesh) return showStatus("\u7EBF\u6846\u6CA1\u6709\u53EF\u91CF\u6D4B\u7684\u8868\u9762\u79EF");
+        return showStatus("\u96F6\u4EF6\u8868\u9762\u79EF\u7EA6 " + Math.round(geometryArea(hit) * 100) / 100 + " mm\xB2");
+      }
+      if (partRanges[hit.partIndex]) window.RobotoRepo.selectPart(hit.partIndex);
+    });
+    function applyPartVisibility() {
+      clearPartHighlight();
+      invalidatePicks();
+      const showAll = document.getElementById("cad-unhide");
+      if (showAll) showAll.hidden = !partRanges.some((part, i) => part.count > 0 && !partVisibility[i]);
+      partRanges.forEach((part, i) => {
+        if (part.checkbox) part.checkbox.checked = partVisibility[i];
+      });
+      if (partGroups.length > 0) {
+        for (const group of partGroups) {
+          const kept2 = [];
+          for (const index of group.parts) {
+            if (!partVisibility[index]) continue;
+            const part = partRanges[index];
+            for (let i = part.first; i < part.first + part.count; i++) kept2.push(fullIndexArray[i]);
+          }
+          group.geometry.setIndex(new BufferAttribute(new Uint32Array(kept2), 1));
+        }
+        return;
+      }
+      if (model.children.length === partRanges.length) {
+        for (let p = 0; p < model.children.length; p++) {
+          model.children[p].visible = partVisibility[p];
+        }
+        return;
+      }
+      if (!activeGeometry || !fullIndexArray) return;
+      const kept = [];
       for (let p = 0; p < partRanges.length; p++) {
+        if (!partVisibility[p]) continue;
         const part = partRanges[p];
-        const start = Math.max(0, Math.min(part.vfirst, vertexTotal));
-        const end = Math.max(start, Math.min(part.vfirst + part.vcount, vertexTotal));
-        if (end - start <= 0) continue;
-        if (!part.direction) {
-          const center=new Vector3(), vtx=new Vector3();
-          for (let v=start;v<end;v++) center.add(vtx.fromArray(originalPositions,v*3));
-          center.divideScalar(end-start).sub(modelCenter);
-          if (center.length()<(modelSize || 1)*0.02) center.set(0,0,1);
-          part.direction=center.normalize();
+        for (let i = part.first; i < part.first + part.count; i++) kept.push(fullIndexArray[i]);
+      }
+      activeGeometry.setIndex(new BufferAttribute(new Uint32Array(kept), 1));
+    }
+    window.setParts = (payload) => {
+      try {
+        modelSignature = null;
+        if (explodeValue) window.setExplode(0);
+        const data = typeof payload === "string" ? JSON.parse(payload) : payload;
+        partRanges = (data.parts || []).map((p) => ({
+          name: p.name || "",
+          first: Number(p.first) || 0,
+          count: Number(p.count) || 0,
+          vfirst: Number(p.vfirst) || 0,
+          vcount: Number(p.vcount) || 0,
+          color: Number(p.color) || 0,
+          hidden: !!p.hidden,
+          bom: p.bom !== false
+        }));
+        partVisibility = partRanges.map((p) => !p.hidden);
+        const colors = new Set(partRanges.map((p) => p.color || 13292014));
+        const splitPerPart = colors.size > 1;
+        partGroups = [];
+        if (splitPerPart && activeGeometry && fullIndexArray) {
+          const sharedPos = activeGeometry.getAttribute("position");
+          const sharedNorm = activeGeometry.getAttribute("normal");
+          clearModel(true);
+          const byColor = /* @__PURE__ */ new Map();
+          partRanges.forEach((part, index) => {
+            const color = part.color || 13292014;
+            if (!byColor.has(color)) byColor.set(color, []);
+            byColor.get(color).push(index);
+          });
+          for (const [color, indices] of byColor) {
+            const geometry = new BufferGeometry();
+            geometry.setAttribute("position", sharedPos);
+            if (sharedNorm) geometry.setAttribute("normal", sharedNorm);
+            geometry.setIndex(new BufferAttribute(new Uint32Array(0), 1));
+            const mesh = new Mesh(
+              geometry,
+              new MeshStandardMaterial({
+                color,
+                metalness: 0.1,
+                roughness: 0.5,
+                side: DoubleSide
+              })
+            );
+            model.add(mesh);
+            partGroups.push({ parts: indices, geometry });
+          }
+          activeGeometry = model.children.length > 0 ? model.children[0].geometry : activeGeometry;
         }
-        part.shift=part.direction.clone().multiplyScalar((modelSize || 1)*0.9*value).toArray();
-        const [dx,dy,dz]=part.shift;
-        for (let v = start; v < end; v++) {
-          pos[v * 3] = originalPositions[v * 3] + dx;
-          pos[v * 3 + 1] = originalPositions[v * 3 + 1] + dy;
-          pos[v * 3 + 2] = originalPositions[v * 3 + 2] + dz;
-        }
-      }
-      activeGeometry.getAttribute("position").needsUpdate = true;
-      for (const child of model.children) {
-        child.geometry.boundingSphere=null; child.geometry.boundingBox=null;
-      }
-      activeGeometry.computeBoundingBox(); lastBox=activeGeometry.boundingBox;
-      if (reframe) fit(lastBox);
-    } catch (error) {
-      console.error("setExplode failed", error);
-    }
-  };
-  function renderBom(target) {
-    const bom = [];
-    for (const part of partRanges) {
-      if (part.bom === false) continue;
-      const existing = bom.find((item) => item.name === part.name);
-      if (existing) existing.count += 1;
-      else bom.push({ name: part.name, count: 1 });
-    }
-    bom.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    target.innerHTML = "";
-    const title = document.createElement("div");
-    title.textContent = "BOM " + bom.length + " \u9879";
-    title.style.cssText = "opacity:.7;margin:6px 0 4px;";
-    target.appendChild(title);
-    for (const item of bom) {
-      const row = document.createElement("div");
-      row.style.cssText = "display:flex;gap:6px;justify-content:space-between;";
-      const name = document.createElement("span");
-      name.textContent = item.name.length > 28 ? item.name.slice(0, 28) + "\u2026" : item.name;
-      const count = document.createElement("span");
-      count.textContent = "\xD7" + item.count;
-      row.appendChild(name);
-      row.appendChild(count);
-      target.appendChild(row);
-    }
-  }
-  function ensurePartsPanel() {
-    let panel = document.getElementById("parts");
-    if (panel) return panel;
-    panel = document.createElement("div");
-    panel.id = "parts";
-    panel.style.cssText = "position:absolute;left:12px;bottom:12px;max-height:40%;overflow:auto;padding:8px 10px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--text);max-width:60%;";
-    document.getElementById("stage").appendChild(panel);
-    return panel;
-  }
-  var partGroups = [];
-  var partHighlight = null;
-  var partPress = null;
-  function clearPartHighlight() {
-    if (!partHighlight) return;
-    partHighlight.removeFromParent();
-    partHighlight.geometry.dispose();
-    partHighlight.material.dispose();
-    partHighlight = null;
-  }
-  window.highlightAssemblyParts = (indices) => {
-    if (!activeGeometry || !fullIndexArray || !indices.length) return false;
-    const spans = indices.filter(i => partRanges[i]?.count > 0);
-    if (!spans.length) return false;
-    clearPartHighlight();
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position",activeGeometry.getAttribute("position"));
-    const triangles = [];
-    const reveal=spans.some(i => !partVisibility[i]);
-    for (const i of spans) {
-      partVisibility[i]=true;
-      const part = partRanges[i];
-      for (let at=part.first; at<part.first+part.count; at++) triangles.push(fullIndexArray[at]);
-    }
-    if (reveal) applyPartVisibility();
-    geometry.setIndex(new BufferAttribute(new Uint32Array(triangles),1));
-    partHighlight = new Mesh(geometry, new MeshBasicMaterial({color:0x45e5bb, side:DoubleSide, opacity:.72, transparent:true, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}));
-    partHighlight.frustumCulled = false;
-    partHighlight.raycast = () => {};
-    partHighlight.material.clippingPlanes=activePlanes();
-    scene.add(partHighlight);
-    return true;
-  };
-  window.assemblyPartDraft = (index) => {
-    const part = partRanges[index];
-    if (!part || !originalPositions || !fullIndexArray || !part.count || part.count > 120000) return null;
-    const points = new Map(), edges = new Map();
-    const axes = [0,1,2];
-    const min = [Infinity,Infinity,Infinity], max = [-Infinity,-Infinity,-Infinity];
-    function point(id) {
-      if (points.has(id)) return points.get(id);
-      const p = axes.map(axis => originalPositions[id*3+axis]);
-      axes.forEach(axis => { min[axis]=Math.min(min[axis],p[axis]); max[axis]=Math.max(max[axis],p[axis]); });
-      const vertex = {p,key:p.map(value=>Math.round(value*1000)).join(",")};
-      points.set(id,vertex); return vertex;
-    }
-    for (let i=part.first;i<part.first+part.count;i+=3) {
-      const corners = [0,1,2].map(offset=>point(fullIndexArray[i+offset]));
-      const vectors = corners.map(({p})=>new Vector3(...p));
-      const normal = vectors[1].sub(vectors[0]).cross(vectors[2].sub(vectors[0])).normalize();
-      for (const [start,end] of [[0,1],[1,2],[2,0]]) {
-        const a=corners[start], b=corners[end];
-        if (a.key === b.key) continue;
-        const key=[a.key,b.key].sort().join("|");
-        const edge=edges.get(key);
-        if (edge) { edge.count++; edge.feature ||= normal.dot(edge.normal) < 0.97; }
-        else edges.set(key,{a:a.p,b:b.p,normal,count:1,feature:false});
-      }
-    }
-    const lines = [...edges.values()].filter(edge=>edge.count===1 || edge.feature);
-    if (!lines.length || lines.length>16000) return null;
-    const extents = max.map((value,i)=>value-min[i]);
-    const scale = 140 / Math.max(1,...extents);
-    const paths = [[0,2],[0,1],[1,2]].map(([x,y]) => {
-      const seen = new Set();
-      function coordinates(p) { return `${(12+(p[x]-min[x])*scale).toFixed(1)} ${(152-(p[y]-min[y])*scale).toFixed(1)}`; }
-      for (const {a,b} of lines) {
-        const pair = [coordinates(a),coordinates(b)].sort();
-        if (pair[0] !== pair[1]) seen.add(`M${pair[0]}L${pair[1]}`);
-      }
-      return [...seen].join("");
-    });
-    const vertices = [...points.values()].map(({p}) => p);
-    const anchors = [[0,2],[2,0],[1,0]].map(([axis,cross]) => {
-      const ends = [min[axis],max[axis]];
-      return ends.map(end => vertices.find(p => p[axis] === end)[cross] - min[cross]);
-    });
-    return { dimensions:extents.map(value=>value.toFixed(2)).join(" × "), extents, anchors, paths };
-  };
-  // Group indices contain only visible faces. Map back to the original range
-  // once so selection, notes and every measurement agree on the owner.
-  function partAt(hit) {
-    if (!partRanges.length || !fullIndexArray) {
-      let root=hit.object;
-      while (root.parent && root.parent!==model) root=root.parent;
-      const index=model.children.indexOf(root);
-      return index<0 ? null : {index,triangle:hit.faceIndex};
-    }
-    const group = partGroups.find(group => group.geometry === hit.object.geometry);
-    let corner = hit.faceIndex * 3;
-    const indices = group?.parts ?? partRanges.keys();
-    for (const index of indices) {
-      if (!partVisibility[index]) continue;
-      if (corner<partRanges[index].count) return {index,triangle:corner/3};
-      corner -= partRanges[index].count;
-    }
-    return null;
-  }
-  renderer.domElement.addEventListener("pointerdown", (event) => {
-    partPress=event.isPrimary && event.button===0 ? [event.clientX,event.clientY] : null;
-  });
-  renderer.domElement.addEventListener("pointercancel", () => { partPress = null; });
-  renderer.domElement.addEventListener("pointerup", (event) => {
-    const start = partPress; partPress = null;
-    if (!start || !event.isPrimary || Math.hypot(event.clientX-start[0],event.clientY-start[1])>6 || quickMenu) return;
-    if (featureTool?.active()) return featureTool.tap(event);
-    const tool=measureMode || areaMode || angleMode || armNoteMode;
-    if (!tool && !window.RobotoRepo?.assemblyReady()) return;
-    const hit=pickArmHit(event);
-    if (!hit) { if (tool) showStatus("请点选可见的零件表面"); return; }
-    if (measureMode) return measureTap(hit);
-    if (armNoteMode) return noteTap(hit);
-    if (angleMode) return angleTap(hit);
-    if (areaMode) {
-      if (!hit.object.isMesh) return showStatus("线框没有可量测的表面积");
-      return showStatus("零件表面积约 "+Math.round(geometryArea(hit)*100)/100+" mm²");
-    }
-    if (partRanges[hit.partIndex]) window.RobotoRepo.selectPart(hit.partIndex);
-  });
-  function applyPartVisibility() {
-    clearPartHighlight(); invalidatePicks();
-    const showAll=document.getElementById('cad-unhide');
-    if (showAll) showAll.hidden=!partRanges.some((part,i)=>part.count>0 && !partVisibility[i]);
-    partRanges.forEach((part,i) => { if (part.checkbox) part.checkbox.checked=partVisibility[i]; });
-    if (partGroups.length > 0) {
-      for (const group of partGroups) {
-        const kept2 = [];
-        for (const index of group.parts) {
-          if (!partVisibility[index]) continue;
-          const part = partRanges[index];
-          for (let i = part.first; i < part.first + part.count; i++) kept2.push(fullIndexArray[i]);
-        }
-        group.geometry.setIndex(new BufferAttribute(new Uint32Array(kept2), 1));
-      }
-      return;
-    }
-    if (model.children.length === partRanges.length) {
-      for (let p = 0; p < model.children.length; p++) {
-        model.children[p].visible = partVisibility[p];
-      }
-      return;
-    }
-    if (!activeGeometry || !fullIndexArray) return;
-    const kept = [];
-    for (let p = 0; p < partRanges.length; p++) {
-      if (!partVisibility[p]) continue;
-      const part = partRanges[p];
-      for (let i = part.first; i < part.first + part.count; i++) kept.push(fullIndexArray[i]);
-    }
-    activeGeometry.setIndex(new BufferAttribute(new Uint32Array(kept), 1));
-  }
-  window.setParts = (payload) => {
-    try {
-      modelSignature=null;
-      if (explodeValue) window.setExplode(0);
-      const data = typeof payload === "string" ? JSON.parse(payload) : payload;
-      partRanges = (data.parts || []).map((p) => ({
-        name: p.name || "",
-        first: Number(p.first) || 0,
-        count: Number(p.count) || 0,
-        vfirst: Number(p.vfirst) || 0,
-        vcount: Number(p.vcount) || 0,
-        color: Number(p.color) || 0,
-        hidden: !!p.hidden,
-        bom: p.bom !== false
-      }));
-      partVisibility = partRanges.map((p) => !p.hidden);
-      const colors = new Set(partRanges.map((p) => p.color || 13292014));
-      const splitPerPart = colors.size > 1;
-      partGroups = [];
-      if (splitPerPart && activeGeometry && fullIndexArray) {
-        const sharedPos = activeGeometry.getAttribute("position");
-        const sharedNorm = activeGeometry.getAttribute("normal");
-        clearModel(true);
-        const byColor = /* @__PURE__ */ new Map();
-        partRanges.forEach((part, index) => {
-          const color = part.color || 13292014;
-          if (!byColor.has(color)) byColor.set(color, []);
-          byColor.get(color).push(index);
-        });
-        for (const [color, indices] of byColor) {
-          const geometry = new BufferGeometry();
-          geometry.setAttribute("position", sharedPos);
-          if (sharedNorm) geometry.setAttribute("normal", sharedNorm);
-          geometry.setIndex(new BufferAttribute(new Uint32Array(0), 1));
-          const mesh = new Mesh(geometry, new MeshStandardMaterial({
-            color,
-            metalness: 0.1,
-            roughness: 0.5,
-            side: DoubleSide
-          }));
-          model.add(mesh);
-          partGroups.push({ parts: indices, geometry });
-        }
-        activeGeometry = model.children.length > 0 ? model.children[0].geometry : activeGeometry;
-      }
-      const panel = ensurePartsPanel();
-      panel.innerHTML = "";
-      const body = document.createElement("div");
-      const title = document.createElement("button");
-      title.textContent = "\u96F6\u4EF6 " + partRanges.length + " \u4E2A \u25BE";
-      title.style.cssText = "opacity:.8;margin-bottom:4px;background:none;border:0;color:var(--text);font-size:13px;min-height:32px;width:100%;text-align:left;";
-      title.onclick = () => {
-        const hidden = body.style.display === "none";
-        body.style.display = hidden ? "" : "none";
-        title.textContent = "\u96F6\u4EF6 " + partRanges.length + " \u4E2A " + (hidden ? "\u25BE" : "\u25B8");
-      };
-      panel.appendChild(title);
-      panel.appendChild(body);
-      partRanges.forEach((part, index) => {
-        const row = document.createElement("label");
-        row.style.cssText = "display:flex;gap:6px;align-items:center;padding:2px 0;";
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.checked = partVisibility[index];
-        part.checkbox=box;
-        box.onchange = () => {
-          partVisibility[index] = box.checked;
-          applyPartVisibility();
+        const panel = ensurePartsPanel();
+        panel.innerHTML = "";
+        const body = document.createElement("div");
+        const title = document.createElement("button");
+        title.textContent = "\u96F6\u4EF6 " + partRanges.length + " \u4E2A \u25BE";
+        title.style.cssText = "opacity:.8;margin-bottom:4px;background:none;border:0;color:var(--text);font-size:13px;min-height:32px;width:100%;text-align:left;";
+        title.onclick = () => {
+          const hidden = body.style.display === "none";
+          body.style.display = hidden ? "" : "none";
+          title.textContent = "\u96F6\u4EF6 " + partRanges.length + " \u4E2A " + (hidden ? "\u25BE" : "\u25B8");
         };
-        const text = document.createElement("span");
-        text.textContent = part.name + " \xB7 " + Math.round(part.count / 3) + " \u9762";
-        row.appendChild(box);
-        row.appendChild(text);
-        if (window.RobotoRepo?.bindPart(part, row, index)) body.prepend(row);
-        else body.appendChild(row);
-      });
-      applyPartVisibility();
-      applyDisplayMode();
-      if (activeGeometry) {
-        const array = activeGeometry.getAttribute("position").array;
-        originalPositions = Float32Array.from(array);
-        modelCenter = { x: 0, y: 0, z: 0 };
-        for (let v = 0; v < array.length; v += 3) {
-          modelCenter.x += array[v];
-          modelCenter.y += array[v + 1];
-          modelCenter.z += array[v + 2];
+        panel.appendChild(title);
+        panel.appendChild(body);
+        partRanges.forEach((part, index) => {
+          const row = document.createElement("label");
+          row.style.cssText = "display:flex;gap:6px;align-items:center;padding:2px 0;";
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.checked = partVisibility[index];
+          part.checkbox = box;
+          box.onchange = () => {
+            partVisibility[index] = box.checked;
+            applyPartVisibility();
+          };
+          const text = document.createElement("span");
+          text.textContent = part.name + " \xB7 " + Math.round(part.count / 3) + " \u9762";
+          row.appendChild(box);
+          row.appendChild(text);
+          if (window.RobotoRepo?.bindPart(part, row, index)) body.prepend(row);
+          else body.appendChild(row);
+        });
+        applyPartVisibility();
+        applyDisplayMode();
+        if (activeGeometry) {
+          const array = activeGeometry.getAttribute("position").array;
+          originalPositions = Float32Array.from(array);
+          modelCenter = { x: 0, y: 0, z: 0 };
+          for (let v = 0; v < array.length; v += 3) {
+            modelCenter.x += array[v];
+            modelCenter.y += array[v + 1];
+            modelCenter.z += array[v + 2];
+          }
+          const count = array.length / 3 || 1;
+          modelCenter.x /= count;
+          modelCenter.y /= count;
+          modelCenter.z /= count;
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          for (let v = 0; v < array.length; v += 3) {
+            minX = Math.min(minX, array[v]);
+            maxX = Math.max(maxX, array[v]);
+            minY = Math.min(minY, array[v + 1]);
+            maxY = Math.max(maxY, array[v + 1]);
+            minZ = Math.min(minZ, array[v + 2]);
+            maxZ = Math.max(maxZ, array[v + 2]);
+          }
+          modelSize = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) || 1;
         }
-        const count = array.length / 3 || 1;
-        modelCenter.x /= count;
-        modelCenter.y /= count;
-        modelCenter.z /= count;
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        for (let v = 0; v < array.length; v += 3) {
-          minX = Math.min(minX, array[v]);
-          maxX = Math.max(maxX, array[v]);
-          minY = Math.min(minY, array[v + 1]);
-          maxY = Math.max(maxY, array[v + 1]);
-          minZ = Math.min(minZ, array[v + 2]);
-          maxZ = Math.max(maxZ, array[v + 2]);
-        }
-        modelSize = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) || 1;
+        const sliderRow = document.createElement("div");
+        sliderRow.style.cssText = "display:flex;gap:6px;align-items:center;margin-top:6px;";
+        const label = document.createElement("span");
+        label.textContent = "\u7206\u70B8";
+        const slider = document.createElement("input");
+        slider.type = "range";
+        slider.min = "0";
+        slider.max = "100";
+        slider.value = "0";
+        slider.style.flex = "1";
+        slider.oninput = () => window.setExplode(Number(slider.value) / 100);
+        sliderRow.appendChild(label);
+        sliderRow.appendChild(slider);
+        panel.appendChild(sliderRow);
+        const bomBox = document.createElement("div");
+        panel.appendChild(bomBox);
+        renderBom(bomBox);
+      } catch (error) {
+        console.error("setParts failed", error);
       }
-      const sliderRow = document.createElement("div");
-      sliderRow.style.cssText = "display:flex;gap:6px;align-items:center;margin-top:6px;";
-      const label = document.createElement("span");
-      label.textContent = "\u7206\u70B8";
-      const slider = document.createElement("input");
-      slider.type = "range";
-      slider.min = "0";
-      slider.max = "100";
-      slider.value = "0";
-      slider.style.flex = "1";
-      slider.oninput = () => window.setExplode(Number(slider.value) / 100);
-      sliderRow.appendChild(label);
-      sliderRow.appendChild(slider);
-      panel.appendChild(sliderRow);
-      const bomBox = document.createElement("div");
-      panel.appendChild(bomBox);
-      renderBom(bomBox);
-    } catch (error) {
-      console.error("setParts failed", error);
+    };
+    var longPressTimer = null;
+    var quickMenu = null;
+    var activeTouchCount = 0;
+    function meshFor(object, index) {
+      const part = { index, name: partRanges[index]?.name || model.children[index]?.name || modelName };
+      const range = partRanges[index];
+      if (range && fullIndexArray && originalPositions) {
+        return {
+          part,
+          positions: originalPositions,
+          index: fullIndexArray,
+          first: range.first,
+          count: range.count
+        };
+      }
+      const g = object.geometry, positions = g.getAttribute("position").array, ids = g.index?.array;
+      return {
+        part,
+        positions,
+        index: ids,
+        first: 0,
+        count: ids?.length ?? positions.length / 3,
+        matrix: object.matrixWorld.elements
+      };
     }
-  };
-  var longPressTimer = null;
-  var quickMenu = null;
-  var activeTouchCount = 0;
-  function meshFor(object,index) {
-    const part={index,name:partRanges[index]?.name || model.children[index]?.name || modelName};
-    const range=partRanges[index];
-    if (range && fullIndexArray && originalPositions) {
-      return {part,positions:originalPositions,index:fullIndexArray,first:range.first,count:range.count};
+    function* visibleMeshes() {
+      if (partRanges.length && fullIndexArray && originalPositions) {
+        for (let i = 0; i < partRanges.length; i++)
+          if (partVisibility[i] && partRanges[i].count) yield meshFor(null, i);
+        return;
+      }
+      model.updateMatrixWorld(true);
+      for (const [i, root] of model.children.entries()) {
+        const list = [];
+        root.traverseVisible((obj) => {
+          if (obj.isMesh) list.push(meshFor(obj, i));
+        });
+        yield* list;
+      }
     }
-    const g=object.geometry, positions=g.getAttribute("position").array, ids=g.index?.array;
-    return {part,positions,index:ids,first:0,count:ids?.length ?? positions.length/3,matrix:object.matrixWorld.elements};
-  }
-  function* visibleMeshes() {
-    if (partRanges.length && fullIndexArray && originalPositions) {
-      for (let i=0;i<partRanges.length;i++) if (partVisibility[i] && partRanges[i].count) yield meshFor(null,i);
-      return;
+    function cadIdentity() {
+      if (!modelSignature) {
+        let hash = 2166136261;
+        if (originalPositions && fullIndexArray) {
+          hash = hashBuffer(fullIndexArray, hashBuffer(originalPositions, hash));
+          const parts = partRanges.map((p) => [p.name, p.first, p.count, p.vfirst, p.vcount]);
+          hash = hashBuffer(new TextEncoder().encode(JSON.stringify(parts)), hash);
+        } else {
+          model.updateMatrixWorld(true);
+          model.traverse((obj) => {
+            if (!obj.geometry) return;
+            const g = obj.geometry;
+            hash = hashBuffer(g.getAttribute("position").array, hash);
+            if (g.index) hash = hashBuffer(g.index.array, hash);
+            hash = hashBuffer(new Float64Array(obj.matrixWorld.elements), hash);
+          });
+        }
+        modelSignature = hash.toString(16).padStart(8, "0");
+      }
+      return { name: modelName, signature: modelSignature };
     }
-    model.updateMatrixWorld(true);
-    for (const [i,root] of model.children.entries()) {
-      const list=[];
-      root.traverseVisible(obj => { if (obj.isMesh) list.push(meshFor(obj,i)); });
-      yield* list;
+    function pixelScale(p) {
+      const cam = currentCamera();
+      const half = orthographic ? orthoCamera.top : Math.abs(p.clone().applyMatrix4(cam.matrixWorldInverse).z) * Math.tan(camera.fov * Math.PI / 360);
+      return 2 * half / (cam.zoom * Math.max(1, renderer.domElement.clientHeight));
     }
-  }
-  function cadIdentity() {
-    if (!modelSignature) {
-      let hash=2166136261;
-      if (originalPositions && fullIndexArray) {
-        hash=hashBuffer(fullIndexArray,hashBuffer(originalPositions,hash));
-        const parts=partRanges.map(p => [p.name,p.first,p.count,p.vfirst,p.vcount]);
-        hash=hashBuffer(new TextEncoder().encode(JSON.stringify(parts)),hash);
+    let guides;
+    function drawGuides(lines, anchors = []) {
+      if (guides) {
+        guides.removeFromParent();
+        guides.geometry.dispose();
+        guides.material.dispose();
+        guides = null;
+      }
+      if (!lines.length && !anchors.length) return;
+      const points = [];
+      for (const [a, b] of lines) points.push(...a, ...b);
+      for (const p of anchors) {
+        const size = 6 * pixelScale(new Vector3().fromArray(p));
+        for (let i = 0; i < 3; i++) {
+          const left = p.slice(), right = p.slice();
+          left[i] -= size;
+          right[i] += size;
+          points.push(...left, ...right);
+        }
+      }
+      const g = new BufferGeometry();
+      g.setAttribute("position", new Float32BufferAttribute(points, 3));
+      guides = new LineSegments(
+        g,
+        new LineBasicMaterial({
+          color: 16760640,
+          depthTest: false,
+          depthWrite: false,
+          transparent: true,
+          clippingPlanes: activePlanes()
+        })
+      );
+      guides.renderOrder = 100;
+      scene.add(guides);
+    }
+    function drawPicks(picks, anchors = picks) {
+      const lines = [], points = [];
+      picks.forEach((p, i) => {
+        const d = partShift(p.part.index);
+        const shift = (a) => new Vector3().fromArray(a).add(d).toArray();
+        for (const edge of p.lines) lines.push(edge.map(shift));
+        points.push(shift(anchors[i].point));
+      });
+      if (points.length === 2) lines.push(points);
+      drawGuides(lines, points);
+    }
+    function modelBounds(indices) {
+      const box = new Box3(), p = new Vector3();
+      if (!partRanges.length || !fullIndexArray) {
+        for (const [index, obj] of model.children.entries())
+          if (obj.visible && (!indices || indices.has(index))) box.expandByObject(obj);
       } else {
-        model.updateMatrixWorld(true);
-        model.traverse(obj => {
-          if (!obj.geometry) return;
-          const g=obj.geometry;
-          hash=hashBuffer(g.getAttribute("position").array,hash);
-          if (g.index) hash=hashBuffer(g.index.array,hash);
-          hash=hashBuffer(new Float64Array(obj.matrixWorld.elements),hash);
+        const positions = activeGeometry.getAttribute("position").array;
+        partRanges.forEach(({ first, count }, index) => {
+          if (!partVisibility[index] || indices && !indices.has(index)) return;
+          for (let j = first; j < first + count; j++)
+            box.expandByPoint(p.fromArray(positions, fullIndexArray[j] * 3));
         });
       }
-      modelSignature=hash.toString(16).padStart(8,"0");
+      return box.isEmpty() ? null : box;
     }
-    return {name:modelName,signature:modelSignature};
-  }
-  function pixelScale(p) {
-    const cam=currentCamera();
-    const half=orthographic ? orthoCamera.top : Math.abs(p.clone().applyMatrix4(cam.matrixWorldInverse).z)*Math.tan(camera.fov*Math.PI/360);
-    return 2*half/(cam.zoom*Math.max(1,renderer.domElement.clientHeight));
-  }
-  let guides;
-  function drawGuides(lines,anchors=[]) {
-    if (guides) {
-      guides.removeFromParent(); guides.geometry.dispose(); guides.material.dispose(); guides=null;
+    featureTool = window.CadFeatureMeasure?.mount({
+      identity: cadIdentity,
+      meshes: visibleMeshes,
+      hasMesh: () => !visibleMeshes().next().done,
+      status: showStatus,
+      native: () => nativeFeatures,
+      draw: drawGuides,
+      drawPicks,
+      prepare() {
+        pickMode("rotate");
+        hideQuickMenu();
+      },
+      pick(event) {
+        const hit = pickArmHit(event);
+        if (!hit?.object.isMesh) return null;
+        const mesh = meshFor(hit.object, hit.partIndex), d = partShift(hit.partIndex);
+        return {
+          mesh,
+          part: mesh.part,
+          point: hit.design.toArray(),
+          triangle: hit.triangle,
+          tolerance: 18 * pixelScale(hit.point),
+          visible: (p) => retained(new Vector3().fromArray(p).add(d))
+        };
+      },
+      collapse() {
+        if (!explodeValue) return false;
+        window.setExplode(0);
+        return true;
+      },
+      bounds() {
+        const box = modelBounds();
+        return box && { min: box.min.toArray(), max: box.max.toArray() };
+      },
+      section() {
+        const axis = Object.keys(sectionEnabled).find((k) => sectionEnabled[k]);
+        return axis && { axis, offset: sectionPlanes[axis].constant };
+      },
+      clip(axis, offset) {
+        for (const k of Object.keys(sectionEnabled)) sectionEnabled[k] = k === axis;
+        if (axis) sectionPlanes[axis].constant = offset;
+        applyDisplayMode();
+      },
+      cutHit(event, axis) {
+        const ray = cast(event), plane = sectionPlanes[axis];
+        if (Math.abs(ray.direction.dot(plane.normal)) < 0.01) return null;
+        const p = ray.intersectPlane(plane, new Vector3());
+        return p && { point: p.toArray(), tolerance: 20 * pixelScale(p) };
+      }
+    });
+    function visibility() {
+      return partRanges.length ? partVisibility.slice() : model.children.map((mesh) => mesh.visible);
     }
-    if (!lines.length && !anchors.length) return;
-    const points=[];
-    for (const [a,b] of lines) points.push(...a,...b);
-    for (const p of anchors) {
-      const size=6*pixelScale(new Vector3().fromArray(p));
-      for (let i=0;i<3;i++) {
-        const left=p.slice(), right=p.slice(); left[i]-=size; right[i]+=size; points.push(...left,...right);
+    function setVisibility(mask) {
+      if (partRanges.length) {
+        partVisibility = mask.slice();
+        applyPartVisibility();
+      } else {
+        invalidatePicks();
+        model.children.forEach((mesh, i) => {
+          mesh.visible = mask[i];
+        });
       }
     }
-    const g=new BufferGeometry(); g.setAttribute("position",new Float32BufferAttribute(points,3));
-    guides=new LineSegments(g,new LineBasicMaterial({color:0xffbf40, depthTest:false, depthWrite:false,transparent:true,clippingPlanes:activePlanes()}));
-    guides.renderOrder=100; scene.add(guides);
-  }
-  function drawPicks(picks,anchors=picks) {
-    const lines=[], points=[];
-    picks.forEach((p,i) => {
-      const d=partShift(p.part.index);
-      const shift=a => new Vector3().fromArray(a).add(d).toArray();
-      for (const edge of p.lines) lines.push(edge.map(shift));
-      points.push(shift(anchors[i].point));
-    });
-    if (points.length===2) lines.push(points);
-    drawGuides(lines,points);
-  }
-  function modelBounds(indices) {
-    const box=new Box3(), p=new Vector3();
-    if (!partRanges.length || !fullIndexArray) {
-      for (const [index,obj] of model.children.entries()) if (obj.visible && (!indices || indices.has(index))) box.expandByObject(obj);
-    } else {
-      const positions=activeGeometry.getAttribute("position").array;
-      partRanges.forEach(({first,count},index) => {
-        if (!partVisibility[index] || (indices && !indices.has(index))) return;
-        for (let j=first;j<first+count;j++) box.expandByPoint(p.fromArray(positions,fullIndexArray[j]*3));
-      });
+    function lockView(viewName) {
+      const cam = currentCamera();
+      controls._sphericalDelta.set(0, 0, 0);
+      controls._panOffset.set(0, 0, 0);
+      markView(viewName);
+      userMoved = true;
+      controls.update();
+      cam.updateMatrixWorld();
+      if (coveredCamera)
+        coveredCamera = {
+          position: cam.position.clone(),
+          target: controls.target.clone(),
+          zoom: cam.zoom,
+          selectedView,
+          userMoved
+        };
     }
-    return box.isEmpty() ? null : box;
-  }
-  featureTool=window.CadFeatureMeasure?.mount({
-    identity:cadIdentity, meshes:visibleMeshes, hasMesh:() => !visibleMeshes().next().done,
-    status:showStatus, native:() => nativeFeatures, draw:drawGuides, drawPicks,
-    prepare() { pickMode("rotate"); hideQuickMenu(); },
-    pick(event) {
-      const hit=pickArmHit(event);
-      if (!hit?.object.isMesh) return null;
-      const mesh=meshFor(hit.object,hit.partIndex), d=partShift(hit.partIndex);
-      return {mesh,part:mesh.part,point:hit.design.toArray(),triangle:hit.triangle,tolerance:18*pixelScale(hit.point),
-        visible:p => retained(new Vector3().fromArray(p).add(d))};
-    },
-    collapse() { if (!explodeValue) return false; window.setExplode(0); return true; },
-    bounds() { const box=modelBounds(); return box && {min:box.min.toArray(),max:box.max.toArray()}; },
-    section() {
-      const axis=Object.keys(sectionEnabled).find(k => sectionEnabled[k]);
-      return axis && {axis,offset:sectionPlanes[axis].constant};
-    },
-    clip(axis,offset) {
-      for (const k of Object.keys(sectionEnabled)) sectionEnabled[k]=k===axis;
-      if (axis) sectionPlanes[axis].constant=offset;
-      applyDisplayMode();
-    },
-    cutHit(event,axis) {
-      const ray=cast(event), plane=sectionPlanes[axis];
-      if (Math.abs(ray.direction.dot(plane.normal))<0.01) return null;
-      const p=ray.intersectPlane(plane,new Vector3());
-      return p && {point:p.toArray(),tolerance:20*pixelScale(p)};
-    }
-  });
-  function visibility() {
-    return partRanges.length ? partVisibility.slice() : model.children.map(mesh => mesh.visible);
-  }
-  function setVisibility(mask) {
-    if (partRanges.length) { partVisibility=mask.slice(); applyPartVisibility(); }
-    else { invalidatePicks(); model.children.forEach((mesh,i) => { mesh.visible=mask[i]; }); }
-  }
-  function lockView(viewName) {
-    const cam=currentCamera();
-    controls._sphericalDelta.set(0,0,0); controls._panOffset.set(0,0,0);
-    markView(viewName); userMoved=true; controls.update(); cam.updateMatrixWorld();
-    if (coveredCamera) coveredCamera={position:cam.position.clone(),target:controls.target.clone(),zoom:cam.zoom,selectedView,userMoved};
-  }
-  window.focusCadParts=(indices,isolate=false) => {
-    if (!Array.isArray(indices) || !model.children.length) return false;
-    const mask=visibility(), selected=new Set(indices);
-    for (const i of selected) if (!Number.isInteger(i) || i<0 || i>=mask.length || (partRanges[i] && !partRanges[i].count)) return false;
-    setVisibility(mask.map((shown,i) => !selected.size || selected.has(i) || (!isolate && shown)));
-    const box=modelBounds(selected.size ? selected : null);
-    if (!box) return false;
-    const dir=currentCamera().position.clone().sub(controls.target).normalize().toArray();
-    fit(box,dir); lockView(""); return true;
-  };
-  window.captureCadView=() => {
-    if (!model.children.length) return null;
-    const cam=currentCamera(), section={};
-    for (const k of Object.keys(sectionEnabled)) section[k]={enabled:sectionEnabled[k],offset:sectionPlanes[k].constant};
-    return {version:1,model:cadIdentity(),visibility:visibility(),explode:explodeValue,section,wireframe:wireframeOn,
-      camera:{position:cam.position.toArray(),target:controls.target.toArray(),up:cam.up.toArray(),zoom:cam.zoom,
-        near:cam.near,far:cam.far,orthographic,halfHeight:orthographic ? cam.top : null,view:selectedView},
-      notes:armNotes.map(n => ({text:n.label.textContent,point:n.point.toArray(),partIndex:n.partIndex})),
-      feature:window.lastCadFeature?.() ?? null};
-  };
-  function validView(s) {
-    const point=p => Array.isArray(p) && p.length===3 && p.every(v => Number.isFinite(v) && Math.abs(v)<1e15);
-    const bool=v => typeof v==="boolean";
-    const c=s?.camera, n=visibility().length;
-    if (!model.children.length || s?.version!==1 || s.model?.signature!==cadIdentity().signature || s.model.name!==modelName) return false;
-    if (!c || !point(c.position) || !point(c.target) || !point(c.up) || !bool(c.orthographic) || typeof c.view!=="string" ||
-      !(Number.isFinite(c.zoom) && c.zoom>0) || !(Number.isFinite(c.near) && c.near>0 && Number.isFinite(c.far) && c.far>c.near) ||
-      (c.orthographic && !(Number.isFinite(c.halfHeight) && c.halfHeight>0)) ||
-      new Vector3(...c.position).distanceToSquared(new Vector3(...c.target))<1e-16 || !new Vector3(...c.up).lengthSq()) return false;
-    if (!Array.isArray(s.visibility) || s.visibility.length!==n || !s.visibility.every(bool) || !bool(s.wireframe) ||
-      !Number.isFinite(s.explode) || s.explode<0 || s.explode>1 || (s.explode && !originalPositions)) return false;
-    if (!Object.keys(sectionPlanes).every(k => bool(s.section?.[k]?.enabled) && Number.isFinite(s.section[k].offset))) return false;
-    if (!Array.isArray(s.notes) || s.notes.length>20 || !s.notes.every(a => typeof a?.text==="string" && a.text && point(a.point) &&
-      Number.isInteger(a.partIndex) && a.partIndex>=0 && a.partIndex<n)) return false;
-    return !s.feature || (s.feature.model?.signature===s.model.signature && typeof s.feature.text==="string" &&
-      Array.isArray(s.feature.anchors) && s.feature.anchors.every(a => point(a?.point)));
-  }
-  window.restoreCadView=s => {
-    if (!validView(s)) return false;
-    pickMode("rotate");
-    setVisibility(s.visibility);
-    if (s.explode!==explodeValue) window.setExplode(s.explode,false);
-    wireframeOn=s.wireframe;
-    for (const k of Object.keys(sectionPlanes)) {
-      sectionEnabled[k]=s.section[k].enabled; sectionPlanes[k].constant=s.section[k].offset;
-    }
-    applyDisplayMode();
-    const c=s.camera;
-    setProjection(c.orthographic);
-    const cam=currentCamera();
-    cam.position.fromArray(c.position); cam.up.fromArray(c.up); controls.target.fromArray(c.target);
-    cam.near=c.near; cam.far=c.far; cam.zoom=c.zoom;
-    if (orthographic) setOrthoHeight(c.halfHeight); else cam.updateProjectionMatrix();
-    lockView(c.view);
-    for (const note of armNotes.splice(0)) note.label.remove();
-    for (const note of s.notes) appendNote(note.text,{point:new Vector3(...note.point),partIndex:note.partIndex});
-    updateArmNotes(); featureTool?.restore(s.feature);
-    return true;
-  };
-  function hideQuickMenu() {
-    if (quickMenu) {
-      quickMenu.remove();
-      quickMenu = null;
-    }
-  }
-  function showQuickMenu(x, y) {
-    hideQuickMenu();
-    const menu = document.createElement("div");
-    menu.style.cssText = "position:fixed;z-index:20;padding:6px;border-radius:12px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;gap:4px;box-shadow:0 8px 24px rgba(0,0,0,.45);left:" + Math.min(x, window.innerWidth - 140) + "px;top:" + Math.min(y, window.innerHeight - 220) + "px;";
-    const actions = [
-      ["\u7EBF\u6846", () => window.toggleWireframe()],
-      ["\u5256\u5207", () => window.toggleSectionAxis("x")],
-      ["\u6D4B\u8DDD", () => window.toggleMeasure()],
-      ["\u590D\u4F4D", () => window.resetView()]
-    ];
-    for (const [label, run] of actions) {
-      const item = document.createElement("button");
-      item.textContent = label;
-      item.style.cssText = "min-height:44px;min-width:112px;border:0;border-radius:8px;background:var(--panel);color:var(--text);font-size:15px;";
-      item.onclick = () => {
-        hideQuickMenu();
-        run();
+    window.focusCadParts = (indices, isolate = false) => {
+      if (!Array.isArray(indices) || !model.children.length) return false;
+      const mask = visibility(), selected = new Set(indices);
+      for (const i of selected)
+        if (!Number.isInteger(i) || i < 0 || i >= mask.length || partRanges[i] && !partRanges[i].count)
+          return false;
+      setVisibility(mask.map((shown, i) => !selected.size || selected.has(i) || !isolate && shown));
+      const box = modelBounds(selected.size ? selected : null);
+      if (!box) return false;
+      const dir = currentCamera().position.clone().sub(controls.target).normalize().toArray();
+      fit(box, dir);
+      lockView("");
+      return true;
+    };
+    window.captureCadView = () => {
+      if (!model.children.length) return null;
+      const cam = currentCamera(), section = {};
+      for (const k of Object.keys(sectionEnabled))
+        section[k] = { enabled: sectionEnabled[k], offset: sectionPlanes[k].constant };
+      return {
+        version: 1,
+        model: cadIdentity(),
+        visibility: visibility(),
+        explode: explodeValue,
+        section,
+        wireframe: wireframeOn,
+        camera: {
+          position: cam.position.toArray(),
+          target: controls.target.toArray(),
+          up: cam.up.toArray(),
+          zoom: cam.zoom,
+          near: cam.near,
+          far: cam.far,
+          orthographic,
+          halfHeight: orthographic ? cam.top : null,
+          view: selectedView
+        },
+        notes: armNotes.map((n) => ({
+          text: n.label.textContent,
+          point: n.point.toArray(),
+          partIndex: n.partIndex
+        })),
+        feature: window.lastCadFeature?.() ?? null
       };
-      menu.appendChild(item);
+    };
+    function validView(s) {
+      const point = (p) => Array.isArray(p) && p.length === 3 && p.every((v) => Number.isFinite(v) && Math.abs(v) < 1e15);
+      const bool = (v) => typeof v === "boolean";
+      const c = s?.camera, n = visibility().length;
+      if (!model.children.length || s?.version !== 1 || s.model?.signature !== cadIdentity().signature || s.model.name !== modelName)
+        return false;
+      if (!c || !point(c.position) || !point(c.target) || !point(c.up) || !bool(c.orthographic) || typeof c.view !== "string" || !(Number.isFinite(c.zoom) && c.zoom > 0) || !(Number.isFinite(c.near) && c.near > 0 && Number.isFinite(c.far) && c.far > c.near) || c.orthographic && !(Number.isFinite(c.halfHeight) && c.halfHeight > 0) || new Vector3(...c.position).distanceToSquared(new Vector3(...c.target)) < 1e-16 || !new Vector3(...c.up).lengthSq())
+        return false;
+      if (!Array.isArray(s.visibility) || s.visibility.length !== n || !s.visibility.every(bool) || !bool(s.wireframe) || !Number.isFinite(s.explode) || s.explode < 0 || s.explode > 1 || s.explode && !originalPositions)
+        return false;
+      if (!Object.keys(sectionPlanes).every(
+        (k) => bool(s.section?.[k]?.enabled) && Number.isFinite(s.section[k].offset)
+      ))
+        return false;
+      if (!Array.isArray(s.notes) || s.notes.length > 20 || !s.notes.every(
+        (a) => typeof a?.text === "string" && a.text && point(a.point) && Number.isInteger(a.partIndex) && a.partIndex >= 0 && a.partIndex < n
+      ))
+        return false;
+      return !s.feature || s.feature.model?.signature === s.model.signature && typeof s.feature.text === "string" && Array.isArray(s.feature.anchors) && s.feature.anchors.every((a) => point(a?.point));
     }
-    document.body.appendChild(menu);
-    quickMenu = menu;
-  }
-  var longPressOrigin = { x: 0, y: 0 };
-  renderer.domElement.addEventListener("touchstart", (event) => {
-    activeTouchCount = event.touches.length;
-    if (activeTouchCount > 1) {
+    window.restoreCadView = (s) => {
+      if (!validView(s)) return false;
+      pickMode("rotate");
+      setVisibility(s.visibility);
+      if (s.explode !== explodeValue) window.setExplode(s.explode, false);
+      wireframeOn = s.wireframe;
+      for (const k of Object.keys(sectionPlanes)) {
+        sectionEnabled[k] = s.section[k].enabled;
+        sectionPlanes[k].constant = s.section[k].offset;
+      }
+      applyDisplayMode();
+      const c = s.camera;
+      setProjection(c.orthographic);
+      const cam = currentCamera();
+      cam.position.fromArray(c.position);
+      cam.up.fromArray(c.up);
+      controls.target.fromArray(c.target);
+      cam.near = c.near;
+      cam.far = c.far;
+      cam.zoom = c.zoom;
+      if (orthographic) setOrthoHeight(c.halfHeight);
+      else cam.updateProjectionMatrix();
+      lockView(c.view);
+      for (const note of armNotes.splice(0)) note.label.remove();
+      for (const note of s.notes)
+        appendNote(note.text, { point: new Vector3(...note.point), partIndex: note.partIndex });
+      updateArmNotes();
+      featureTool?.restore(s.feature);
+      return true;
+    };
+    function hideQuickMenu() {
+      if (quickMenu) {
+        quickMenu.remove();
+        quickMenu = null;
+      }
+    }
+    function showQuickMenu(x, y) {
+      hideQuickMenu();
+      const menu = document.createElement("div");
+      menu.style.cssText = "position:fixed;z-index:20;padding:6px;border-radius:12px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;gap:4px;box-shadow:0 8px 24px rgba(0,0,0,.45);left:" + Math.min(x, window.innerWidth - 140) + "px;top:" + Math.min(y, window.innerHeight - 220) + "px;";
+      const actions = [
+        ["\u7EBF\u6846", () => window.toggleWireframe()],
+        ["\u5256\u5207", () => window.toggleSectionAxis("x")],
+        ["\u6D4B\u8DDD", () => window.toggleMeasure()],
+        ["\u590D\u4F4D", () => window.resetView()]
+      ];
+      for (const [label, run] of actions) {
+        const item = document.createElement("button");
+        item.textContent = label;
+        item.style.cssText = "min-height:44px;min-width:112px;border:0;border-radius:8px;background:var(--panel);color:var(--text);font-size:15px;";
+        item.onclick = () => {
+          hideQuickMenu();
+          run();
+        };
+        menu.appendChild(item);
+      }
+      document.body.appendChild(menu);
+      quickMenu = menu;
+    }
+    var longPressOrigin = { x: 0, y: 0 };
+    renderer.domElement.addEventListener(
+      "touchstart",
+      (event) => {
+        activeTouchCount = event.touches.length;
+        if (activeTouchCount > 1) {
+          if (longPressTimer) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+          }
+        }
+      },
+      { passive: true }
+    );
+    renderer.domElement.addEventListener(
+      "touchend",
+      (event) => {
+        activeTouchCount = event.touches.length;
+      },
+      { passive: true }
+    );
+    renderer.domElement.addEventListener("pointerdown", (event) => {
+      hideQuickMenu();
+      if (!event.isPrimary || activeTouchCount > 1 || window.cadToolActive()) return;
+      longPressOrigin = { x: event.clientX, y: event.clientY };
+      longPressTimer = window.setTimeout(() => {
+        longPressTimer = null;
+        if (activeTouchCount > 1) return;
+        showQuickMenu(longPressOrigin.x, longPressOrigin.y);
+      }, 600);
+    });
+    renderer.domElement.addEventListener("pointermove", (event) => {
+      if (!longPressTimer) return;
+      const moved = Math.hypot(event.clientX - longPressOrigin.x, event.clientY - longPressOrigin.y);
+      if (moved > 12) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    });
+    renderer.domElement.addEventListener("pointerup", () => {
       if (longPressTimer) {
         clearTimeout(longPressTimer);
         longPressTimer = null;
       }
-    }
-  }, { passive: true });
-  renderer.domElement.addEventListener("touchend", (event) => {
-    activeTouchCount = event.touches.length;
-  }, { passive: true });
-  renderer.domElement.addEventListener("pointerdown", (event) => {
-    hideQuickMenu();
-    if (!event.isPrimary || activeTouchCount>1 || window.cadToolActive()) return;
-    longPressOrigin = { x: event.clientX, y: event.clientY };
-    longPressTimer = window.setTimeout(() => {
-      longPressTimer = null;
-      if (activeTouchCount > 1) return;
-      showQuickMenu(longPressOrigin.x, longPressOrigin.y);
-    }, 600);
-  });
-  renderer.domElement.addEventListener("pointermove", (event) => {
-    if (!longPressTimer) return;
-    const moved = Math.hypot(event.clientX - longPressOrigin.x, event.clientY - longPressOrigin.y);
-    if (moved > 12) {
-      clearTimeout(longPressTimer);
-      longPressTimer = null;
-    }
-  });
-  renderer.domElement.addEventListener("pointerup", () => {
-    if (longPressTimer) {
-      clearTimeout(longPressTimer);
-      longPressTimer = null;
-    }
-  });
-  let tapPoint = null, tapStart = null;
-  renderer.domElement.addEventListener("touchstart", e => {
-    if (e.touches.length !== 1) { tapPoint = tapStart = null; return; }
-    const t = e.touches[0]; tapStart = { x:t.clientX, y:t.clientY, time:Date.now() };
-  }, {passive:true});
-  renderer.domElement.addEventListener("touchcancel", () => {
-    activeTouchCount=0; tapPoint=tapStart=null; clearTimeout(longPressTimer); longPressTimer=null;
-  }, {passive:true});
-  renderer.domElement.addEventListener("touchend", e => {
-    const start=tapStart; tapStart=null;
-    if (!start || e.touches.length || e.changedTouches.length!==1 || window.cadToolActive() || window.KantuPrefs?.get().doubleTap===false) return;
-    const t=e.changedTouches[0], now=Date.now();
-    if (now-start.time>320 || Math.hypot(t.clientX-start.x,t.clientY-start.y)>8) {tapPoint=null; return;}
-    if (tapPoint && now-tapPoint.time<300 && Math.hypot(t.clientX-tapPoint.x,t.clientY-tapPoint.y)<24) {
-      tapPoint=null; window.resetView();
-    } else tapPoint=start;
-  }, {passive:true});
-  var touchLog = { starts: 0, starts2: 0, moves2: 0 };
-  renderer.domElement.addEventListener("touchstart", (event) => {
-    touchLog.starts++;
-    if (event.touches.length >= 2) touchLog.starts2++;
-  }, { passive: true });
-  renderer.domElement.addEventListener("touchmove", (event) => {
-    if (event.touches.length >= 2) touchLog.moves2++;
-  }, { passive: true });
-  var nativeMs = 0;
-  window.setNativeMs = (ms) => {
-    nativeMs = Number(ms) || 0;
-  };
-  window.__debugState = () => ({
-    camera: camera.position.toArray().map((v) => Math.round(v * 1e3) / 1e3),
-    status: (document.getElementById("hint") || {}).textContent || "",
-    quickMenu: !!quickMenu,
-    partCount: partRanges.length,
-    meshes: model.children.length,
-    touch: { ...touchLog },
-    target: controls.target.toArray().map((v) => Math.round(v * 1e3) / 1e3)
-  });
-  window.resetView = () => {
-    if (lastBox) {
-      userMoved = false;
-      fit(lastBox);
-      showStatus("\u89C6\u89D2\u5DF2\u590D\u4F4D");
-    }
-  };
-  window.setVersion = (version) => {
-    document.title = "\u770B\u56FE " + version;
-    document.getElementById("appver").textContent = "v" + version;
-  };
-  document.getElementById("scan").onclick = () => {
-    if (globalThis.Android) Android.scanDownloads();
-    else showStatus("\u626B\u63CF\u53EA\u5728\u5B89\u88C5\u540E\u7684\u5E94\u7528\u91CC\u53EF\u7528\u3002");
-  };
-  document.getElementById("browse").onclick = () => {
-    if (globalThis.Android) Android.pickFolder();
-    else showStatus("\u6587\u4EF6\u5939\u6D4F\u89C8\u53EA\u5728\u5B89\u88C5\u540E\u7684\u5E94\u7528\u91CC\u53EF\u7528\u3002");
-  };
-  document.getElementById("arm").onclick = () => {
-    if (globalThis.Android && Android.sample) {
-      Android.sample();
-      return;
-    }
-    if (globalThis.__SAMPLE_STEP_BASE64) {
-      window.openStep("data:application/octet-stream;base64," + globalThis.__SAMPLE_STEP_BASE64, "\u793A\u4F8B\u6A21\u578B");
-      return;
-    }
-    showStatus("\u8FD9\u4E2A\u7248\u672C\u8FD8\u6CA1\u6709\u5185\u7F6E\u793A\u4F8B\u3002");
-  };
-  var sampleButton = document.getElementById("sample");
-  if (sampleButton) {
-    sampleButton.onclick = () => {
-      if (globalThis.Android) Android.sample();
-      else window.openStep(new URL("samples/model.step", document.baseURI).toString(), "model.step");
+    });
+    let tapPoint = null, tapStart = null;
+    renderer.domElement.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length !== 1) {
+          tapPoint = tapStart = null;
+          return;
+        }
+        const t = e.touches[0];
+        tapStart = { x: t.clientX, y: t.clientY, time: Date.now() };
+      },
+      { passive: true }
+    );
+    renderer.domElement.addEventListener(
+      "touchcancel",
+      () => {
+        activeTouchCount = 0;
+        tapPoint = tapStart = null;
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      },
+      { passive: true }
+    );
+    renderer.domElement.addEventListener(
+      "touchend",
+      (e) => {
+        const start = tapStart;
+        tapStart = null;
+        if (!start || e.touches.length || e.changedTouches.length !== 1 || window.cadToolActive() || window.KantuPrefs?.get().doubleTap === false)
+          return;
+        const t = e.changedTouches[0], now = Date.now();
+        if (now - start.time > 320 || Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) {
+          tapPoint = null;
+          return;
+        }
+        if (tapPoint && now - tapPoint.time < 300 && Math.hypot(t.clientX - tapPoint.x, t.clientY - tapPoint.y) < 24) {
+          tapPoint = null;
+          window.resetView();
+        } else tapPoint = start;
+      },
+      { passive: true }
+    );
+    var touchLog = { starts: 0, starts2: 0, moves2: 0 };
+    renderer.domElement.addEventListener(
+      "touchstart",
+      (event) => {
+        touchLog.starts++;
+        if (event.touches.length >= 2) touchLog.starts2++;
+      },
+      { passive: true }
+    );
+    renderer.domElement.addEventListener(
+      "touchmove",
+      (event) => {
+        if (event.touches.length >= 2) touchLog.moves2++;
+      },
+      { passive: true }
+    );
+    var nativeMs = 0;
+    window.setNativeMs = (ms) => {
+      nativeMs = Number(ms) || 0;
     };
-  }
+    window.__debugState = () => ({
+      camera: camera.position.toArray().map((v) => Math.round(v * 1e3) / 1e3),
+      status: (document.getElementById("hint") || {}).textContent || "",
+      quickMenu: !!quickMenu,
+      partCount: partRanges.length,
+      meshes: model.children.length,
+      touch: { ...touchLog },
+      target: controls.target.toArray().map((v) => Math.round(v * 1e3) / 1e3)
+    });
+    window.resetView = () => {
+      if (lastBox) {
+        userMoved = false;
+        fit(lastBox);
+        showStatus("\u89C6\u89D2\u5DF2\u590D\u4F4D");
+      }
+    };
+    window.setVersion = (version) => {
+      document.title = "\u770B\u56FE " + version;
+      document.getElementById("appver").textContent = "v" + version;
+    };
+    document.getElementById("scan").onclick = () => {
+      if (globalThis.Android) Android.scanDownloads();
+      else showStatus("\u626B\u63CF\u53EA\u5728\u5B89\u88C5\u540E\u7684\u5E94\u7528\u91CC\u53EF\u7528\u3002");
+    };
+    document.getElementById("browse").onclick = () => {
+      if (globalThis.Android) Android.pickFolder();
+      else showStatus("\u6587\u4EF6\u5939\u6D4F\u89C8\u53EA\u5728\u5B89\u88C5\u540E\u7684\u5E94\u7528\u91CC\u53EF\u7528\u3002");
+    };
+    document.getElementById("arm").onclick = () => {
+      if (globalThis.Android && Android.sample) {
+        Android.sample();
+        return;
+      }
+      if (globalThis.__SAMPLE_STEP_BASE64) {
+        window.openStep("data:application/octet-stream;base64," + globalThis.__SAMPLE_STEP_BASE64, "\u793A\u4F8B\u6A21\u578B");
+        return;
+      }
+      showStatus("\u8FD9\u4E2A\u7248\u672C\u8FD8\u6CA1\u6709\u5185\u7F6E\u793A\u4F8B\u3002");
+    };
+    var sampleButton = document.getElementById("sample");
+    if (sampleButton) {
+      sampleButton.onclick = () => {
+        if (globalThis.Android) Android.sample();
+        else window.openStep(new URL("assets/review/r19.step", document.baseURI).toString(), "KT101.step");
+      };
+    }
+  })();
 })();
+/*! Bundled license information:
+
+three/build/three.module.js:
+  (**
+   * @license
+   * Copyright 2010-2024 Three.js Authors
+   * SPDX-License-Identifier: MIT
+   *)
+*/

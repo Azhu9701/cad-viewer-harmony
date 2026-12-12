@@ -1,7 +1,10 @@
 include(ExternalProject)
 
+# Repacking fixes all timestamps to the same instant. Preserve them on extraction
+# so Make never mistakes configure.ac for a change to the generated aclocal.m4.
+set(libredwg_extract_args)
 if(POLICY CMP0135)
-  cmake_policy(SET CMP0135 NEW)
+  list(APPEND libredwg_extract_args DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 endif()
 
 find_program(LIBREDWG_MAKE NAMES gmake make REQUIRED NO_CMAKE_FIND_ROOT_PATH)
@@ -18,8 +21,9 @@ endif()
 
 set(libredwg_archive "<BINARY_DIR>/src/.libs/libredwg.a")
 ExternalProject_Add(libredwg_build
-  URL "${CMAKE_CURRENT_LIST_DIR}/libredwg-0.15.tar.xz"
+  URL "${CMAKE_CURRENT_LIST_DIR}/libredwg-0.15-build.tar.xz"
   URL_HASH "SHA256=dd43a53b42f6bd3f62aaaec61705004ab898430026bfaa7be8be8ebe843f442f"
+  ${libredwg_extract_args}
   CONFIGURE_COMMAND ${CMAKE_COMMAND} -E env
     "CC=${libredwg_cc}" "AR=${CMAKE_AR}" "RANLIB=${CMAKE_RANLIB}"
     "CFLAGS=-O2"

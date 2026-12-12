@@ -14,8 +14,7 @@ from playwright.sync_api import sync_playwright
 VIEWER = Path("entry/src/main/resources/rawfile/viewer")
 ORIGIN = "https://cadviewer.local/"
 SCRIPTS = ("fflate.js", "docs.js", "local-project.js")
-CASES = [("DEMO0001_02", 7), ("DEMO0003_02", 8), ("DEMO0004_02", 9),
-         ("DEMO0005_01", 10), ("DEMO0006_03", 21), ("DEMO0007_01", 32)]
+CASES = [("KT006", 7), ("KT007", 8), ("KT008", 9), ("KT009", 10), ("KT101", 21), ("KT102", 32)]
 
 
 # Only the import bridge and file transport are stubbed. Count the underlying ZIP and XML
@@ -146,7 +145,7 @@ RUN = r"""async cases => {
     }
     await paint();
     const visibleAt = performance.now();
-    if (!handoff || !visible(final.cell) || !opened || opened.file !== '05_文档/D01_BOM.xlsx' ||
+    if (!handoff || !visible(final.cell) || !opened || opened.file !== '05_清单/Parts.xlsx' ||
         opened.sheet !== 'Sheet1' || opened.keyColumn !== 'B' || Number(opened.rowNumber) !== row ||
         opened.code !== code || final.cell.closest('tr').querySelector('th').textContent !== String(row) ||
         body.querySelectorAll('.linked-target').length !== 1) {
@@ -250,7 +249,7 @@ def bundle(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="HarmonyOS source root")
-    parser.add_argument("project", type=Path, help="unpacked Roboto31 fixture directory")
+    parser.add_argument("project", type=Path, help="unpacked KTProject fixture directory")
     parser.add_argument("--baseline", type=Path, help="alternate with this unmodified source tree")
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--output", type=Path, help="new JSON file for measurements and input hashes")

@@ -1,7 +1,7 @@
 (() => {
   const by = (id) => document.getElementById(id);
   const data = new Map(ReviewEvidence.map((item) => [item.key, item]));
-  const store = "kantu-review-issues-v1";
+  const store = "kantu-review-KT101-KT102-A-v1";
   const local = location.protocol === "http:" && location.hostname === "127.0.0.1";
   let current, tab, candidate = 0, angle = 0;
   let issues = {};
@@ -17,10 +17,10 @@
   function crossChecks(item) {
     const verified = ReviewChecks[item.key];
     return [
-      ["PDF 第 " + item.page + " 页文字层", verified.pdfText + (item.key === "pin" ? "（Ø 符号见原图）" : "")],
+      ["PDF 第 " + item.page + " 页文字层", verified.pdfText],
       ["STEP 圆柱回读", item.features.map((feature, i) =>
         `${feature.feature || "中央孔"} ${feature.surface_entities.join(" / ")}，${verified.measures[i].toFixed(3)} mm，Z ${feature.trim_vertex_z_range_mm.join(" 至 ")} mm`).join("；")],
-      ["图模关联", item.key === "pin" ? "端视投影同圆，引线目标待人工确认；优先补剖视或轴向定位尺寸。" : "当前图纸引线指向中央孔；复核设计修订和公差来源。"],
+      ["图模关联", item.key === "pin" ? "端视图两段外圆重合，缺少轴向定位，需补侧视引线或轴向尺寸。" : "当前图纸引线指向中央孔；复核设计修订和公差来源。"],
       ["判定范围", "原件尺寸与名义几何核对；实物验收仍需量检记录。"],
     ];
   }
@@ -238,6 +238,8 @@
   fabRow.className = "engineering-entry-row";
   function placeFab() {
     if (assistant.open) { fab.hidden = true; return; }
+    // Keep the assistant in Settings while About and its child sheet are on top.
+    if (by("kantu-about")?.open) { fab.hidden = true; return; }
     const modal = [...document.querySelectorAll("dialog:modal")].filter((dialog) => dialog !== assistant).at(-1);
     const slot = modal ? modal.querySelector("[data-engineering-slot]") : by("appbar");
     if (slot) {
@@ -316,14 +318,14 @@
   }
   async function sendQuestion(question, useReferences = false, onlyPage = false) {
     if(!question || chatBusy || pending || confirmationCard) return;
-    const named = /样件乙|DEMO0002/i.test(question) ? "pin" : /R19|样件甲|DEMO0001/i.test(question) ? "r19" : "";
+    const named = /导向销|KT102/i.test(question) ? "pin" : /R19|关节检具|KT101/i.test(question) ? "r19" : "";
     const selected = named || attached;
     const asksForAudit = /审图|审一下|帮我审|核对|复核|超差|待复核|引线指向/.test(question);
     const followsSelected = attached && /(?:这条|这处|这两个|当前|那|它).*(?:补|确认|图纸|尺寸|孔|引线|审|核)/.test(question);
     const directAudit = /^(?:请|帮我|请帮我)?s*(?:审图|审一下这|核对当前|复核当前)/.test(question);
     if(!onlyPage && ((named && asksForAudit) || followsSelected || directAudit)) {
       if(selected || !source?.drawing) { addChat("你",question); input.value=""; }
-      if(!selected && !source?.drawing) { addChat("机电硬件大师","请选上方的 R19 或样件乙，也可以从图纸上的审图按钮带入当前样件。"); return; }
+      if(!selected && !source?.drawing) { addChat("机电硬件大师","请选上方的 R19 或导向销，也可以从图纸上的审图按钮带入当前样件。"); return; }
       if(selected) { attached=selected; refreshChat(); beginAudit(attached,question); return; }
       input.value=question;
     }

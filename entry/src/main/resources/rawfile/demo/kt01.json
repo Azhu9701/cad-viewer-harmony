@@ -1,0 +1,196 @@
+{
+  "parts": [
+    {
+      "name": "KT001_腰座-1",
+      "first": 0,
+      "count": 5028,
+      "vfirst": 0,
+      "vcount": 1188,
+      "color": 3426131
+    },
+    {
+      "name": "KT002_胸架-1",
+      "first": 5028,
+      "count": 13572,
+      "vfirst": 1188,
+      "vcount": 3022,
+      "color": 13490140
+    },
+    {
+      "name": "KT003_颈座-1",
+      "first": 18600,
+      "count": 3720,
+      "vfirst": 4210,
+      "vcount": 768,
+      "color": 6058625
+    },
+    {
+      "name": "KT004_头舱-1",
+      "first": 22320,
+      "count": 17016,
+      "vfirst": 4978,
+      "vcount": 2976,
+      "color": 15265520
+    },
+    {
+      "name": "KT005_右肩轴-1",
+      "first": 39336,
+      "count": 6840,
+      "vfirst": 7954,
+      "vcount": 1664,
+      "color": 6058625
+    },
+    {
+      "name": "KT006_右臂支座-1",
+      "first": 46176,
+      "count": 3984,
+      "vfirst": 9618,
+      "vcount": 872,
+      "color": 15265520
+    },
+    {
+      "name": "KT007_右前臂-1",
+      "first": 50160,
+      "count": 9036,
+      "vfirst": 10490,
+      "vcount": 1972,
+      "color": 13490140
+    },
+    {
+      "name": "KT008_右腕轴-1",
+      "first": 59196,
+      "count": 2292,
+      "vfirst": 12462,
+      "vcount": 480,
+      "color": 1088661
+    },
+    {
+      "name": "KT009_右手-1",
+      "first": 61488,
+      "count": 5640,
+      "vfirst": 12942,
+      "vcount": 1696,
+      "color": 3426131
+    },
+    {
+      "name": "KT010_左肩轴-1",
+      "first": 67128,
+      "count": 6840,
+      "vfirst": 14638,
+      "vcount": 1664,
+      "color": 6058625
+    },
+    {
+      "name": "KT011_左臂支座-1",
+      "first": 73968,
+      "count": 3984,
+      "vfirst": 16302,
+      "vcount": 872,
+      "color": 15265520
+    },
+    {
+      "name": "KT012_左前臂-1",
+      "first": 77952,
+      "count": 9036,
+      "vfirst": 17174,
+      "vcount": 1972,
+      "color": 13490140
+    },
+    {
+      "name": "KT013_左腕轴-1",
+      "first": 86988,
+      "count": 2292,
+      "vfirst": 19146,
+      "vcount": 480,
+      "color": 1088661
+    },
+    {
+      "name": "KT014_左手-1",
+      "first": 89280,
+      "count": 5640,
+      "vfirst": 19626,
+      "vcount": 1696,
+      "color": 3426131
+    },
+    {
+      "name": "KT015_右髋轴-1",
+      "first": 94920,
+      "count": 3972,
+      "vfirst": 21322,
+      "vcount": 808,
+      "color": 6058625
+    },
+    {
+      "name": "KT016_右大腿-1",
+      "first": 98892,
+      "count": 5412,
+      "vfirst": 22130,
+      "vcount": 1168,
+      "color": 13490140
+    },
+    {
+      "name": "KT017_右小腿-1",
+      "first": 104304,
+      "count": 12300,
+      "vfirst": 23298,
+      "vcount": 2660,
+      "color": 13490140
+    },
+    {
+      "name": "KT018_右踝轴-1",
+      "first": 116604,
+      "count": 4836,
+      "vfirst": 25958,
+      "vcount": 1216,
+      "color": 3426131
+    },
+    {
+      "name": "KT019_左髋轴-1",
+      "first": 121440,
+      "count": 3972,
+      "vfirst": 27174,
+      "vcount": 808,
+      "color": 6058625
+    },
+    {
+      "name": "KT020_左大腿-1",
+      "first": 125412,
+      "count": 5412,
+      "vfirst": 27982,
+      "vcount": 1168,
+      "color": 13490140
+    },
+    {
+      "name": "KT021_左小腿-1",
+      "first": 130824,
+      "count": 12300,
+      "vfirst": 29150,
+      "vcount": 2660,
+      "color": 13490140
+    },
+    {
+      "name": "KT022_左踝轴-1",
+      "first": 143124,
+      "count": 4836,
+      "vfirst": 31810,
+      "vcount": 1216,
+      "color": 3426131
+    },
+    {
+      "name": "KT023_右脚掌-1",
+      "first": 147960,
+      "count": 4944,
+      "vfirst": 33026,
+      "vcount": 840,
+      "color": 6058625
+    },
+    {
+      "name": "KT024_左脚掌-1",
+      "first": 152904,
+      "count": 4944,
+      "vfirst": 33866,
+      "vcount": 840,
+      "color": 6058625
+    }
+  ]
+}

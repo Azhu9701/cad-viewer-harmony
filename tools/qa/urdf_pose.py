@@ -1,9 +1,14 @@
-"""Exercise both real URDF preview paths in Chromium. Pass a local robot folder and evidence directory."""
+# SPDX-FileCopyrightText: Azhu9701
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Exercise both KT-01 URDF preview paths in Chromium with the original model and its packaged copy."""
 import argparse
 import json
 import math
+import struct
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
 
 from playwright.sync_api import sync_playwright
 
@@ -15,16 +20,67 @@ INDEX = VIEWER / "linked/roboto-v2-index.json"
 STATE = ".urdf-panel [role=status]"
 
 
+class ModelReference(NamedTuple):
+    triangles: int
+    knee_limits_deg: tuple[float, float]
+    ankle_delta_m: tuple[float, float, float]
+
+
+def xyz(element, attribute="xyz"):
+    return tuple(map(float, element.get(attribute, "0 0 0").split()))
+
+
+def reference(urdf, triangles):
+    """Derive the KT-01 test values independently of the browser renderer."""
+    robot = ElementTree.parse(urdf).getroot()
+    links = {link.attrib["name"]: link for link in robot.findall("link")}
+    joints = {joint.attrib["name"]: joint for joint in robot.findall("joint")}
+    assert set(links) == {f"KT{i:03}" for i in range(1, 25)}
+    assert set(joints) == {f"J{i:03}" for i in range(2, 25)}
+    for name, link in links.items():
+        mesh = link.find("visual/geometry/mesh")
+        assert Path(mesh.attrib["filename"]) == Path("meshes") / f"{name}.stl", name
+    # KT-01 starts at zero, with parallel link frames. A positive quarter turn
+    # about the knee's Y axis takes the ankle offset (x, y, z) to (z, y, -x).
+    for name, joint in joints.items():
+        assert joint.attrib["type"] == "revolute", name
+        origin = joint.find("origin")
+        assert origin is None or xyz(origin, "rpy") == (0, 0, 0), name
+        limit = joint.find("limit")
+        assert float(limit.attrib["lower"]) <= 0 <= float(limit.attrib["upper"]), name
+    for i in (17, 21):
+        knee, ankle = joints[f"J{i:03}"], joints[f"J{i+1:03}"]
+        assert knee.find("child").attrib["link"] == ankle.find("parent").attrib["link"] == f"KT{i:03}"
+        assert ankle.find("child").attrib["link"] == f"KT{i+1:03}"
+        assert xyz(knee.find("axis")) == (0, 1, 0)
+    limit = joints["J021"].find("limit")
+    low, high = (math.degrees(float(limit.attrib[key])) for key in ("lower", "upper"))
+    assert low <= 0 and high >= 90
+    x, _, z = xyz(joints["J022"].find("origin"))
+    assert math.hypot(x, z) > 0
+    return ModelReference(triangles, (low, high), (z - x, 0, -x - z))
+
+
 def entries(directory):
     repo = json.loads(INDEX.read_text())["files"]
-    model = next(f for f in repo if f["path"].endswith("/example.urdf"))
-    urdf = next(directory.rglob("example.urdf"))
-    assert urdf.read_bytes() == (RAW / "roboto/files" / model["sha"]).read_bytes()
-    files = [urdf, *sorted(p for p in urdf.parents[1].rglob("*") if p.suffix.lower() == ".stl")]
+    packaged = {item["path"]: item for item in repo}
+    urdf = directory / "kt01.urdf"
+    files = [urdf, *sorted((directory / "meshes").glob("*.stl"))]
     local = [dict(id=i, path=p.relative_to(directory).as_posix(), size=p.stat().st_size,
                   kind=p.suffix[1:].lower()) for i, p in enumerate(files)]
     assert len(local) == 25
-    return repo, local, files
+    triangles = 0
+    for source, item in zip(files, local):
+        entry = packaged["KT-01/" + item["path"]]
+        assert entry["kind"] == item["kind"] and entry["size"] == item["size"], source
+        data = source.read_bytes()
+        assert data == (RAW / "roboto/files" / entry["sha"]).read_bytes(), source
+        if item["kind"] == "stl":
+            # Binary STL has an 80-byte header, uint32 count and 50 bytes per facet.
+            count, = struct.unpack_from("<I", data, 80)
+            assert count > 0 and len(data) == 84 + 50 * count, source
+            triangles += count
+    return repo, local, files, reference(urdf, triangles)
 
 
 def serve(route, files, reads):
@@ -68,10 +124,10 @@ def start_page(page):
     }""")
 
 
-def open_robot(page, data, local, reads):
+def open_robot(page, data, local, reads, expected_triangles):
     reads.clear()
     page.evaluate("""([files,local]) => (local ? LocalProjectPreview : RobotoPreview).open(
-      files.find(f => f.kind === "urdf"), files)""", [data, local])
+      files.find(f => f.kind === "urdf" && f.path === (local ? "kt01.urdf" : "KT-01/kt01.urdf")), files)""", [data, local])
     page.wait_for_function("""() => document.querySelector('.urdf-stage span')?.textContent.startsWith('24 个外形')""")
     assert page.locator(".urdf-tree li").count() == 24
     assert page.locator(".urdf-tree button").count() == 24
@@ -81,7 +137,7 @@ def open_robot(page, data, local, reads):
     triangles = page.evaluate("""() => { let n = 0; poseScene.traverseVisible(m => {
       if (m.isMesh && !m.geometry.isBoxGeometry) n += m.geometry.attributes.position.count / 3;
     }); return n; }""")
-    assert triangles == 635311, triangles
+    assert triangles == expected_triangles, (triangles, expected_triangles)
     return triangles
 
 
@@ -160,7 +216,7 @@ def check_gestures(page):
     session.detach()
     _, magnified = camera()
     assert magnified > zoom, (magnified, zoom)
-    assert page.get_by_label("选择关节").input_value() == "left_knee_joint"
+    assert page.get_by_label("选择关节").input_value() == "J021"
     assert "未点中" not in page.locator(".urdf-stage span").inner_text()
     # Use the settings panel itself in this disposable browser profile.
     for enabled in (False, True):
@@ -173,53 +229,53 @@ def check_gestures(page):
     return {"zoom_before": zoom, "zoom_after_pinch": magnified, "zoom_after_double_tap": camera()[1]}
 
 
-def check_robot(page, repo, local, reads, out):
-    report = {"repo_triangles": open_robot(page, repo, False, reads)}
+def check_robot(page, repo, local, reads, out, expected):
+    report = {"repo_triangles": open_robot(page, repo, False, reads, expected.triangles)}
     panel = page.locator(".urdf-panel")
     joint = page.get_by_label("选择关节")
     number = page.get_by_label("关节数值")
     saved = page.get_by_label("恢复姿态")
-    report["picked_knee_px"] = tap_link(page, "left_knee_link")
-    assert joint.input_value() == "left_knee_joint"
+    report["picked_knee_px"] = tap_link(page, "KT021")
+    assert joint.input_value() == "J021"
     assert "角度（°）" in panel.locator(".urdf-inputs span").inner_text()
     report["gestures"] = check_gestures(page)
-    left = position(page, "left_ankle_pitch_link")
-    right = position(page, "right_ankle_pitch_link")
+    left = position(page, "KT022")
+    right = position(page, "KT018")
     page.get_by_label("调节关节").tap(position={"x": 124, "y": 22})
     page.wait_for_function("() => document.querySelector('.urdf-pose input[type=number]').valueAsNumber > 0")
     report["slider_tap_deg"] = float(number.input_value())
     set_value(page, -500)
     low = float(number.input_value())
     assert "已到下限" in page.locator(STATE).inner_text()
-    assert math.isclose(low, math.degrees(-0.2), abs_tol=1e-4)
+    assert math.isclose(low, expected.knee_limits_deg[0], abs_tol=1e-4)
     set_value(page, 500)
     high = float(number.input_value())
     assert "已到上限" in page.locator(STATE).inner_text()
-    assert math.isclose(high, math.degrees(2.5), abs_tol=1e-4)
+    assert math.isclose(high, expected.knee_limits_deg[1], abs_tol=1e-4)
     report["knee_limits_deg"] = [low, high]
     set_value(page, 45)
     panel.get_by_text("保存姿态", exact=True).tap()
     set_value(page, 90)
     panel.get_by_text("保存姿态", exact=True).tap()
-    delta = [a - b for a, b in zip(position(page, "left_ankle_pitch_link"), left)]
-    assert math.dist(delta, [-0.3, 0, 0.3]) < 1e-7, delta
-    assert math.dist(position(page, "right_ankle_pitch_link"), right) < 1e-10
+    delta = [a - b for a, b in zip(position(page, "KT022"), left)]
+    assert math.dist(delta, expected.ankle_delta_m) < 1e-7, (delta, expected.ankle_delta_m)
+    assert math.dist(position(page, "KT018"), right) < 1e-10
     report["left_ankle_delta_m"] = delta
     report["phone"] = check_layout(page)
     page.screenshot(path=out / "urdf-phone.png")
-    joint.select_option("right_knee_joint")
+    joint.select_option("J017")
     set_value(page, 35)
-    tap_link(page, "left_knee_link")
+    tap_link(page, "KT021")
     panel.get_by_text("本轴回零", exact=True).tap()
     assert float(number.input_value()) == 0
-    assert math.dist(position(page, "left_ankle_pitch_link"), left) < 1e-7
-    joint.select_option("right_knee_joint")
+    assert math.dist(position(page, "KT022"), left) < 1e-7
+    joint.select_option("J017")
     assert float(number.input_value()) == 35
     report["right_knee_after_left_zero_deg"] = float(number.input_value())
     panel.get_by_text("全部回零", exact=True).tap()
     assert float(number.input_value()) == 0
-    assert math.dist(position(page, "right_ankle_pitch_link"), right) < 1e-7
-    joint.select_option("left_knee_joint")
+    assert math.dist(position(page, "KT018"), right) < 1e-7
+    joint.select_option("J021")
     saved.select_option("0")
     assert float(number.input_value()) == 45
     play = panel.get_by_text("播放动作", exact=True)
@@ -234,23 +290,23 @@ def check_robot(page, repo, local, reads, out):
     panel.get_by_text("播放完成", exact=False).wait_for(timeout=25000)
     assert float(number.input_value()) == 90
     report["playback"] = page.locator(STATE).inner_text()
-    assert math.dist(position(page, "left_ankle_pitch_link"), [a + b for a, b in zip(left, delta)]) < 1e-7
+    assert math.dist(position(page, "KT022"), [a + b for a, b in zip(left, delta)]) < 1e-7
     report["repo_reads_after_playback"] = len(reads)
     assert len(reads) == len(set(reads)) == 25, reads
     page.locator("#linked-close").tap()
     page.wait_for_function("() => disposedViews === 1")
     page.set_viewport_size({"width": 862, "height": 805})
     start_page(page)
-    report["local_triangles"] = open_robot(page, local, True, reads)
+    report["local_triangles"] = open_robot(page, local, True, reads, expected.triangles)
     assert report["local_triangles"] == report["repo_triangles"]
-    assert joint.input_value() == "left_knee_joint"
+    assert joint.input_value() == "J021"
     assert float(number.input_value()) == 90 and saved.locator("option").count() == 3
     report["fold"] = check_layout(page)
     page.screenshot(path=out / "urdf-fold.png")
-    tap_link(page, "right_knee_link")
-    assert joint.input_value() == "right_knee_joint" and float(number.input_value()) == 0
-    tap_link(page, "left_knee_link")
-    assert joint.input_value() == "left_knee_joint" and float(number.input_value()) == 90
+    tap_link(page, "KT017")
+    assert joint.input_value() == "J017" and float(number.input_value()) == 0
+    tap_link(page, "KT021")
+    assert joint.input_value() == "J021" and float(number.input_value()) == 90
     report["local_reads_after_picking"] = len(reads)
     assert len(reads) == len(set(reads)) == 25, reads
     panel.get_by_text("删除姿态", exact=True).tap()
@@ -261,8 +317,8 @@ def check_robot(page, repo, local, reads, out):
     page.emulate_media(color_scheme="light")
     start_page(page)
 
-    open_robot(page, local, True, reads)
-    assert joint.input_value() == "left_knee_joint"
+    open_robot(page, local, True, reads, expected.triangles)
+    assert joint.input_value() == "J021"
     assert float(number.input_value()) == 20
     report["light_tokens"] = check_layout(page)
     page.screenshot(path=out / "urdf-light-phone.png")
@@ -378,11 +434,11 @@ def check_read_only(page):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("local", type=Path, help="directory containing urdf/ and meshes/")
+    parser.add_argument("local", type=Path, help="directory containing kt01.urdf and meshes/ (tools/demo/model)")
     parser.add_argument("out", type=Path, help="save screenshots and numerical checks here")
     args = parser.parse_args()
     args.out.mkdir(exist_ok=True, parents=True)
-    repo, local, files = entries(args.local)
+    repo, local, files, expected = entries(args.local)
     errors, reads = [], []
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--enable-unsafe-swiftshader"])
@@ -393,7 +449,7 @@ def main():
         page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
         try:
             start_page(page)
-            report = check_robot(page, repo, local, reads, args.out)
+            report = check_robot(page, repo, local, reads, args.out, expected)
             check_read_only(page)
             check_semantics(page)
             assert not errors, errors

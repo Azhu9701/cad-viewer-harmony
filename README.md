@@ -1,78 +1,44 @@
-# 看图 · 鸿蒙原生版（cad-viewer-harmony）
+# 看图 · HarmonyOS
 
-SolidWorks 零件在手机本地转成 STEP 并显示的鸿蒙原生应用。转换全部在本机完成，不联网、不上传。
+看图是一款在鸿蒙设备上查看机械模型、图纸和工程清单的应用。可以从 3D 模型选中零件，打开关联图纸，再从表格中的编号反查装配位置。展开折叠屏后，模型和图纸可以并排查看。
 
-## 架构
+## 从内置样件开始
 
-- **界面与渲染**：ArkUI 一个页面 `entry/src/main/ets/pages/Index.ets`，内嵌 ArkWeb 加载 `rawfile/viewer/index.html`（three.js + OrbitControls），模型由本地 HTTP 端点喂给页面。
-- **转换内核**：`entry/src/main/cpp` 编出 `libcadconvert.so`（NAPI），源码直接引用仓库 `../cad-viewer/native/step_writer.cpp`，链接 `../openswx` 的三个静态库与内置 pugixml。
-  - `convertToStep(in, out)`：精确曲面 STEP（AP214），曲面为平面/圆柱/圆锥/球/圆环/NURBS 与重建过渡面，边为折线。
-  - `convertToMesh(in, out)`：紧凑三角网格（magic `CVM1`，uint32 三角数，随后 float32 xyz，单位毫米），用于秒级显示。
-- **MCP 服务端**：`entry/src/main/ets/mcp/McpServer.ets`，TCP + 极简 HTTP + JSON-RPC，端口 18080。工具：
-  - `viewer_status` 当前文件与网格数
-  - `viewer_open` 打开沙箱内文件并渲染
-  - `viewer_set_view` 前/顶/右/等轴
-  - `viewer_reset_view` 复位全景
-  - `viewer_wireframe` 线框切换
-  - `viewer_section` 剖切开关（可传 `offset` 平移切面）
-  - `viewer_measure` 两点距离，返回毫米
-  - `viewer_screenshot` 视口截图（base64 JPEG）
-  - `viewer_selftest` 用内置示例连杆样例跑端到端自检
+1. 在首页打开 **小衡 KT-01 → 整机装配**。先选中右臂支座 KT006，切换到清单，点左小腿 KT021。模型会定位到左小腿，切回图纸可查看对应的网格投影图。手机上点零件名称打开资料。
+2. 在 **小衡工程资料** 打开机器人描述文件，转动关节或播放姿态。55 份资料包括 24 个连杆的 STL、24 份教学投影图、整机清单、URDF、教学板压缩包和两件独立审图样件的 STEP 与 PDF。
+3. 在 **审图** 中核对 KT101 和 KT102。KT101 图纸要求 R19 ±0.05 mm，实体半径 18.70 mm，低于下限 0.25 mm。KT102 有两段同轴的 Ø8 外圆，单靠端视图无法选定其中一段，需人工复核。
 
-实测（Mac 基准，示例连杆 3282 个面）：STEP 导出约 2 秒产出 27 MB；显示网格生成 0.84 秒、135,317 个三角面；STEP 路径首次解析需 191 秒，网格路径加载为亚秒级。
+小衡是原创教学模型。网格投影图的外形尺寸来自三角网格估算，不作为制造依据。两件检具是独立的审图练习，未关联到机器人上的任何连杆。详见[机器人模型](tools/demo/README.md)、[检具证据](tools/demo/drawings.md)和[复现步骤](tools/qa/README.md)。
 
-## 构建
+## 构建未签名安装包
 
-```bash
-export DEVECO_SDK_HOME=/Applications/DevEco-Studio.app/Contents/sdk
-export JAVA_HOME=/opt/homebrew/opt/openjdk@17        # 资源打包需要 Java
-export PATH=$JAVA_HOME/bin:/Applications/DevEco-Studio.app/Contents/tools/node/bin:/Applications/DevEco-Studio.app/Contents/tools/ohpm/bin:/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin:$PATH
+使用带 HarmonyOS 6.0.0（API 20）SDK、ArkTS 和原生 C++ 工具链的 DevEco Studio，安装 JDK 17、OHPM 和 Hvigor。仓库包含打包所需的网页资源、原生转换器和模型，首次获取构建插件可能需要网络。示例适用于 macOS，可按安装位置调整环境变量。
+
+```sh
+export STUDIO=/Applications/DevEco-Studio.app/Contents
+export DEVECO_SDK_HOME="$STUDIO/sdk"
+export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+export PATH="$JAVA_HOME/bin:$STUDIO/tools/node/bin:$STUDIO/tools/ohpm/bin:$STUDIO/tools/hvigor/bin:$PATH"
+ohpm install
 hvigorw --mode module -p module=entry@default -p product=default assembleHap --no-daemon
 ```
 
-产物：`entry/build/default/outputs/default/entry-default-signed.hap`。
+未签名输出为 `entry/build/default/outputs/default/entry-default-unsigned.hap`。真机安装需要在 DevEco Studio 的 Project Structure → Signing Configs 中配置自己的设备和调试签名。签名材料、口令和本地配置请勿提交。使用同一包名覆盖已有应用前，请核对签名和数据保留要求。
 
-安装与运行（手机走 HDC 协议，不是 adb）：
+## 代码与数据边界
 
-```bash
-HDC=/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc
-$HDC" install -r entry/build/default/outputs/default/entry-default-signed.hap
-$HDC" shell aa start -a EntryAbility -b local.cadviewer.harmony
-$HDC" fport tcp:18080 tcp:18080     # 把 MCP 端点转发到本机
-```
+- [ArkUI 入口](entry/src/main/ets/pages/Index.ets)承载 ArkWeb、文件选择、原生转换、图纸渲染和相册保存。查看器使用[网页入口](entry/src/main/resources/rawfile/viewer/index.html)及[可编辑渲染源码](tools/web-viewer/viewer.js)。
+- 读取用户选定的模型和图纸在设备上完成。工程匹配有多个候选时，请人工确认。保留原始文件，测量和修复结果需结合原生几何与制图条件判断。
+- 机器人库、账号服务和在线助手需要联网。发送当前样件的证据前可查看发送内容并确认。参阅[助手说明](docs/mobile-review-harness.md)、[参考资料授权](docs/engineering-knowledge-sources.md)和[预览插件](docs/preview-plugins.md)。
+- [本机调试服务](entry/src/main/ets/mcp/McpServer.ets)监听设备回环地址 `127.0.0.1:18080`，可读取当前视口、设置视角、复位、剖切和测量。需要 USB 调试时可用 `hdc fport tcp:18080 tcp:18080`，仅连接可信主机。服务没有单独的身份验证。
+- 最终源码树含可重建的教学资料。为保护原件与隐私，早期开发历史中省略了样件、相关索引与个人配置。请使用当前 `main` 构建。
 
-## 签名
+## 作者与许可
 
-调试签名与包名绑定，材料在 `~/.ohos/config/default_cad-viewer-harmony_*.{cer,p7b,p12}`。首次生成需要在 DevEco Studio 里登录华为账号后 File → Project Structure → Signing Configs → 勾选自动生成；命令行无法替代这一步。
+开发者 [Azhu9701](https://github.com/Azhu9701)。在设置中打开 **关于看图**，拖动滑杆可以拆开或合拢小衡。赞赏完全自愿。
 
-## 视图资源
+应用自有代码和原创教学样件采用 [GNU GPL 第 3 版或更新版本](LICENSE)（`GPL-3.0-or-later`），不提供担保。第三方代码和文档按各自许可分发，作者个人收款信息不属于软件许可授予的权利。
 
-`rawfile/viewer/` 由 `../cad-viewer/tools/bundle-harmony.mjs` 生成（esbuild 打包 viewer.js、内嵌 wasm base64、生成示例数据），不要手改。
-
-## 已知问题
-
-- STEP 路径首开很慢：27 兆文本交给 OCCT WASM 解析约 191 秒（安卓同样如此）。网格路径把它降到亚秒级，但个别面仍有阶梯边/瑕疵。
-- 网格三角化：单环面走参数域耳切+细分；带孔面先做可见性桥接再耳切；桥接自交或针状三角形过多时回退网格路径。
-- 文件选择器的「完成」按钮不响应 uitest 注入事件，自动化只能走到选中文件那一步，最后一步需要人工点。
-
-## 工具链踩坑
-
-- 鸿蒙 libc++ 没有浮点 `std::from_chars`，openswx 的 `xml_readers.cc` 里加了 `__OHOS__` 分支用 `strtod`。
-- `libopenswstep/src` 里也有一个 `step_writer.h`，CMake 包含路径必须把自己的 `native/` 放最前。
-- 生成头 `openswstep|openswx|openparasolid/version.h` 由 CMake configure_file 产生，鸿蒙侧直接复用 Mac 构建目录里的副本，放在 `cpp/generated/`。
-- NAPI 的 `napi_module` 必须用指定初始化器（`nm_version/nm_register_func/nm_modname/...`），字段顺序与常见示例不同。
-- ArcTS 严格模式：不允许无类型对象字面量、隐式 any；接口声明 + `JSON.parse(...) as T` 是最省事的写法。
-- TCP 服务端监听需要 `ohos.permission.INTERNET`，否则 `Permission denied`；socket 收到的是 ArrayBuffer，需 `util.TextDecoder` 解码。
-- ArkWeb 自定义端点必须带 `Access-Control-Allow-Origin`，且 `setResponseHeader` 要 `Array<Header>`。
-
-## 本地质检
-
-`../cad-viewer/tools/meshqa/` 用无头 Chrome 直接渲染 `CVM1` 网格文件出图，无需真机：
-
-```bash
-cd ../cad-viewer && npx esbuild tools/meshqa/app.js --bundle --format=iife --outfile=tools/meshqa/bundle.js
-cd tools/meshqa && python3 -m http.server 8931 &
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu \
-  --enable-unsafe-swiftshader --window-size=1200,900 --screenshot=/tmp/render.png \
-  --virtual-time-budget=20000 http://127.0.0.1:8931/index.html
-```
+- [原生组件与 DWG 构建](docs/native-dependencies.md)涵盖 openswx、STEP 写入器、pugixml 和 [GNU LibreDWG](third_party/libredwg/README.md)。
+- [网页组件及许可](docs/web-third-party.md)包含 Three.js、OpenUI、Pi、文档预览与图标的出处。导入器附[对应源码](third_party/web/occt-sources.tar.gz)及[重新链接和替换方法](third_party/web/occt-build.md)。
+- 分发应用或衍生版本时应履行适用的源码及通知义务。随应用提供匹配的源代码、脚本和第三方声明。

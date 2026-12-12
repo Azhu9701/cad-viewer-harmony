@@ -52,9 +52,6 @@
     if (byId("reading-confirm").dataset.error!=="true") byId("reading-confirm").textContent = "设置保存在本机，不改变图纸尺寸";
     ui.showModal();
   };
-  byId("reading-about").addEventListener("toggle", event => {
-    if (event.target.open) event.target.scrollIntoView({block:"nearest"});
-  });
   const body = document.body, doc = byId("linked-doc"), wake = byId("reading-wake");
   const held = new Set();
   let timer;

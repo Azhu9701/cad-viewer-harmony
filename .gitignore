@@ -10,3 +10,20 @@ third_party/pugixml/pugixml-1.14/scripts/
 third_party/pugixml/pugixml-1.14/*.md
 *.hap
 .DS_Store
+
+# Local builds, account settings and signing materials
+node_modules/
+__pycache__/
+*.py[cod]
+*.p12
+*.pfx
+*.p7b
+*.cer
+*.keystore
+*.jks
+*.key
+*.pem
+.env
+.env.*
+local.properties
+.archify/

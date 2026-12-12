@@ -1,6 +1,6 @@
 from io import BytesIO
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 from xml.sax.saxutils import escape
 
 root = Path('entry/src/main/resources/rawfile/viewer/linked')
@@ -62,9 +62,16 @@ for index, row in enumerate(rows, 1):
         else:
             cells.append(f'<c r="{ref}" t="inlineStr"><is><t>{escape(value)}</t></is></c>')
     worksheet.append(f'<row r="{index}">{"".join(cells)}</row>')
+def store(book, filename, data):
+    info = ZipInfo(filename, (2024, 1, 1, 0, 0, 0))
+    info.create_system = 3
+    info.external_attr = 0o100644 << 16
+    book.writestr(info, data, compress_type=ZIP_DEFLATED)
+
+
 with ZipFile(root / 'parts.xlsx', 'w', ZIP_DEFLATED) as book:
-    book.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
-    book.writestr('_rels/.rels', f'<Relationships xmlns="{package_ns}"><Relationship Id="rId1" Type="{office_ns}/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-    book.writestr('xl/workbook.xml', f'<workbook xmlns="{main_ns}" xmlns:r="{office_ns}"><sheets><sheet name="零件清单" sheetId="1" r:id="rId1"/></sheets></workbook>')
-    book.writestr('xl/_rels/workbook.xml.rels', f'<Relationships xmlns="{package_ns}"><Relationship Id="rId1" Type="{office_ns}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
-    book.writestr('xl/worksheets/sheet1.xml', f'<worksheet xmlns="{main_ns}"><sheetData>{"".join(worksheet)}</sheetData></worksheet>')
+    store(book, '[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+    store(book, '_rels/.rels', f'<Relationships xmlns="{package_ns}"><Relationship Id="rId1" Type="{office_ns}/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+    store(book, 'xl/workbook.xml', f'<workbook xmlns="{main_ns}" xmlns:r="{office_ns}"><sheets><sheet name="零件清单" sheetId="1" r:id="rId1"/></sheets></workbook>')
+    store(book, 'xl/_rels/workbook.xml.rels', f'<Relationships xmlns="{package_ns}"><Relationship Id="rId1" Type="{office_ns}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+    store(book, 'xl/worksheets/sheet1.xml', f'<worksheet xmlns="{main_ns}"><sheetData>{"".join(worksheet)}</sheetData></worksheet>')

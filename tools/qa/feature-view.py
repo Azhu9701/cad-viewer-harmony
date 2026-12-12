@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Azhu9701
 """Offline WebGL interaction checks. Run python3 tools/qa/feature-view.py [--screens DIR]."""
 import argparse
 import json
@@ -85,7 +87,7 @@ def run(page, screens):
       const key = "kantu.roboto-part-drawings.v2";
       const a = assemblyPartDraft(0), b = assemblyPartDraft(1);
       const record = {...b,note:"instance1"};
-      const part = i => ({name:"Motor", code:"", index:i, storageKey:JSON.stringify(["roboto-v2-right",i,"Motor"])});
+      const part = i => ({name:"Motor", code:"", index:i, storageKey:JSON.stringify(["qa-boxes",i,"Motor"])});
       const seed = JSON.stringify({Motor:record}); localStorage.setItem(key,seed);
       const hasSheet = i => {layer.replaceChildren();PartDrafts.render(part(i),layer);return !!layer.querySelector("svg");};
       if (!hasSheet(1) || hasSheet(0)) throw Error("legacy drawing leaked between instances");
@@ -214,17 +216,18 @@ def run(page, screens):
     assert not page.evaluate("s=>restoreCadView(s)",saved)
     page.evaluate("setView('front');openFeatureMeasure('diameter')")
     cam = page.evaluate("captureCadView().camera")
-    dx, dy = 42.8779007+4.03-cam["target"][0], -281.15261837-cam["target"][1]
-    diameter = click(page,dx,dy,9.53)
+    # KT102 has Ø8 lands at Z=0..10 and 24..36. Pick the upper rim.
+    dx, dy = 3.9-cam["target"][0], -cam["target"][1]
+    diameter = click(page,dx,dy,36)
     assert diameter and diameter["source"] == "native" and abs(diameter["value"]-8)<.001, (diameter,page.locator("#feature-measure").inner_text())
     micro = page.evaluate("captureCadView()")
     select.select_option("center")
-    center = click(page,dx,dy,9.53)
-    assert center and math.dist(center["value"],[42.8779007,-281.15261837,9.5])<.001, center
+    center = click(page,dx,dy,36)
+    assert center and center["source"] == "native" and math.dist(center["value"],[0,0,36])<.001, center
     assert page.evaluate("s=>restoreCadView(s)",micro)
     assert page.evaluate("lastCadFeature().kind") == "diameter"
     page.evaluate("openFeatureMeasure('diameter')")
-    click(page,dx,dy,9.53)
+    click(page,dx,dy,36)
     for width,height in [(390,844),(884,1104),(920,680),(892,840)]:
         page.emulate_media(color_scheme="light" if width>600 else "dark")
         page.set_viewport_size({"width":width,"height":height})
@@ -239,12 +242,13 @@ def run(page, screens):
     assert page.evaluate("lastCadFeature()") is None
     page.evaluate("setView('front');openFeatureMeasure('centerDistance')")
     cam = page.evaluate("captureCadView().camera")
-    for index,y in enumerate([171.09482346,196.09482346]):
-        spacing = click(page,-52.41038-cam["target"][0],y+3.18-cam["target"][1],26.4453)
+    # KT101 has four R3.3 mounting holes at (±35, ±22). Pick both top openings at Y=22.
+    for index,x in enumerate([-35,35]):
+        spacing = click(page,x+3.33-cam["target"][0],22-cam["target"][1],12)
         if not index and screens: page.screenshot(path=screens/"feature-first-hole.png")
         if not index:
             assert spacing is None and "第一圆心" in page.locator("#feature-measure").inner_text(), page.locator("#feature-measure").inner_text()
-    assert spacing and spacing["source"]=="native" and abs(spacing["value"]-25)<.001,(spacing,page.locator("#feature-measure").inner_text())
+    assert spacing and spacing["source"]=="native" and abs(spacing["value"]-70)<.001,(spacing,page.locator("#feature-measure").inner_text())
     print("双孔",spacing["text"],spacing["entities"])
     if screens: page.screenshot(path=screens/"feature-two-holes.png")
     page.evaluate("clearProjectModel()")

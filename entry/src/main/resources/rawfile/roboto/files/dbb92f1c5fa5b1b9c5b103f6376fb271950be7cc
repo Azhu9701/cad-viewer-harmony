@@ -1,0 +1,429 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="KT-01">
+  <!-- Copyright (C) 2026 Azhu9701 | SPDX-License-Identifier: GPL-3.0-or-later -->
+  <link name="KT001">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT001.stl" />
+      </geometry>
+      <material name="finish_KT001">
+        <color rgba="0.203921569 0.278431373 0.325490196 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT002">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT002.stl" />
+      </geometry>
+      <material name="finish_KT002">
+        <color rgba="0.803921569 0.843137255 0.862745098 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT003">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT003.stl" />
+      </geometry>
+      <material name="finish_KT003">
+        <color rgba="0.360784314 0.447058824 0.505882353 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT004">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT004.stl" />
+      </geometry>
+      <material name="finish_KT004">
+        <color rgba="0.909803922 0.933333333 0.941176471 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT005">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT005.stl" />
+      </geometry>
+      <material name="finish_KT005">
+        <color rgba="0.360784314 0.447058824 0.505882353 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT006">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT006.stl" />
+      </geometry>
+      <material name="finish_KT006">
+        <color rgba="0.909803922 0.933333333 0.941176471 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT007">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT007.stl" />
+      </geometry>
+      <material name="finish_KT007">
+        <color rgba="0.803921569 0.843137255 0.862745098 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT008">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT008.stl" />
+      </geometry>
+      <material name="finish_KT008">
+        <color rgba="0.062745098 0.611764706 0.584313725 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT009">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT009.stl" />
+      </geometry>
+      <material name="finish_KT009">
+        <color rgba="0.203921569 0.278431373 0.325490196 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT010">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT010.stl" />
+      </geometry>
+      <material name="finish_KT010">
+        <color rgba="0.360784314 0.447058824 0.505882353 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT011">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT011.stl" />
+      </geometry>
+      <material name="finish_KT011">
+        <color rgba="0.909803922 0.933333333 0.941176471 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT012">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT012.stl" />
+      </geometry>
+      <material name="finish_KT012">
+        <color rgba="0.803921569 0.843137255 0.862745098 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT013">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT013.stl" />
+      </geometry>
+      <material name="finish_KT013">
+        <color rgba="0.062745098 0.611764706 0.584313725 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT014">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT014.stl" />
+      </geometry>
+      <material name="finish_KT014">
+        <color rgba="0.203921569 0.278431373 0.325490196 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT015">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT015.stl" />
+      </geometry>
+      <material name="finish_KT015">
+        <color rgba="0.360784314 0.447058824 0.505882353 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT016">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT016.stl" />
+      </geometry>
+      <material name="finish_KT016">
+        <color rgba="0.803921569 0.843137255 0.862745098 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT017">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT017.stl" />
+      </geometry>
+      <material name="finish_KT017">
+        <color rgba="0.803921569 0.843137255 0.862745098 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT018">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT018.stl" />
+      </geometry>
+      <material name="finish_KT018">
+        <color rgba="0.203921569 0.278431373 0.325490196 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT019">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT019.stl" />
+      </geometry>
+      <material name="finish_KT019">
+        <color rgba="0.360784314 0.447058824 0.505882353 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT020">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT020.stl" />
+      </geometry>
+      <material name="finish_KT020">
+        <color rgba="0.803921569 0.843137255 0.862745098 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT021">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT021.stl" />
+      </geometry>
+      <material name="finish_KT021">
+        <color rgba="0.803921569 0.843137255 0.862745098 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT022">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT022.stl" />
+      </geometry>
+      <material name="finish_KT022">
+        <color rgba="0.203921569 0.278431373 0.325490196 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT023">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT023.stl" />
+      </geometry>
+      <material name="finish_KT023">
+        <color rgba="0.360784314 0.447058824 0.505882353 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="KT024">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/KT024.stl" />
+      </geometry>
+      <material name="finish_KT024">
+        <color rgba="0.360784314 0.447058824 0.505882353 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="J002" type="revolute">
+    <parent link="KT001" />
+    <child link="KT002" />
+    <origin xyz="0 0 0.058" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.92" upper="0.92" effort="1" velocity="1" />
+  </joint>
+  <joint name="J003" type="revolute">
+    <parent link="KT002" />
+    <child link="KT003" />
+    <origin xyz="0 0 0.307" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.2" upper="1.2" effort="1" velocity="1" />
+  </joint>
+  <joint name="J004" type="revolute">
+    <parent link="KT003" />
+    <child link="KT004" />
+    <origin xyz="0 0 0.058" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.5" upper="0.65" effort="1" velocity="1" />
+  </joint>
+  <joint name="J005" type="revolute">
+    <parent link="KT002" />
+    <child link="KT005" />
+    <origin xyz="0 -0.212 0.241" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.4" upper="1.15" effort="1" velocity="1" />
+  </joint>
+  <joint name="J006" type="revolute">
+    <parent link="KT005" />
+    <child link="KT006" />
+    <origin xyz="0 -0.011 -0.04" rpy="0 0 0" />
+    <axis xyz="-1 0 0" />
+    <limit lower="-0.28" upper="1.45" effort="1" velocity="1" />
+  </joint>
+  <joint name="J007" type="revolute">
+    <parent link="KT006" />
+    <child link="KT007" />
+    <origin xyz="0 -0.037 -0.196" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="0" upper="2.2" effort="1" velocity="1" />
+  </joint>
+  <joint name="J008" type="revolute">
+    <parent link="KT007" />
+    <child link="KT008" />
+    <origin xyz="0.068 -0.026 -0.202" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.5" upper="1.5" effort="1" velocity="1" />
+  </joint>
+  <joint name="J009" type="revolute">
+    <parent link="KT008" />
+    <child link="KT009" />
+    <origin xyz="0.005 -0.002 -0.042" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.58" upper="0.58" effort="1" velocity="1" />
+  </joint>
+  <joint name="J010" type="revolute">
+    <parent link="KT002" />
+    <child link="KT010" />
+    <origin xyz="0 0.212 0.241" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.4" upper="1.15" effort="1" velocity="1" />
+  </joint>
+  <joint name="J011" type="revolute">
+    <parent link="KT010" />
+    <child link="KT011" />
+    <origin xyz="0 0.011 -0.04" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.28" upper="1.45" effort="1" velocity="1" />
+  </joint>
+  <joint name="J012" type="revolute">
+    <parent link="KT011" />
+    <child link="KT012" />
+    <origin xyz="0 0.037 -0.196" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="0" upper="2.2" effort="1" velocity="1" />
+  </joint>
+  <joint name="J013" type="revolute">
+    <parent link="KT012" />
+    <child link="KT013" />
+    <origin xyz="0.068 0.026 -0.202" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.5" upper="1.5" effort="1" velocity="1" />
+  </joint>
+  <joint name="J014" type="revolute">
+    <parent link="KT013" />
+    <child link="KT014" />
+    <origin xyz="0.005 0.002 -0.042" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.58" upper="0.58" effort="1" velocity="1" />
+  </joint>
+  <joint name="J015" type="revolute">
+    <parent link="KT001" />
+    <child link="KT015" />
+    <origin xyz="0 -0.09 -0.083" rpy="0 0 0" />
+    <axis xyz="-1 0 0" />
+    <limit lower="-0.65" upper="0.65" effort="1" velocity="1" />
+  </joint>
+  <joint name="J016" type="revolute">
+    <parent link="KT015" />
+    <child link="KT016" />
+    <origin xyz="0 -0.003 -0.024" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.5" upper="0.8" effort="1" velocity="1" />
+  </joint>
+  <joint name="J017" type="revolute">
+    <parent link="KT016" />
+    <child link="KT017" />
+    <origin xyz="0.022 -0.015 -0.283" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="2.15" effort="1" velocity="1" />
+  </joint>
+  <joint name="J018" type="revolute">
+    <parent link="KT017" />
+    <child link="KT018" />
+    <origin xyz="-0.034 -0.007 -0.309" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.65" upper="0.65" effort="1" velocity="1" />
+  </joint>
+  <joint name="J019" type="revolute">
+    <parent link="KT001" />
+    <child link="KT019" />
+    <origin xyz="0 0.09 -0.083" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.65" upper="0.65" effort="1" velocity="1" />
+  </joint>
+  <joint name="J020" type="revolute">
+    <parent link="KT019" />
+    <child link="KT020" />
+    <origin xyz="0 0.003 -0.024" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.5" upper="0.8" effort="1" velocity="1" />
+  </joint>
+  <joint name="J021" type="revolute">
+    <parent link="KT020" />
+    <child link="KT021" />
+    <origin xyz="0.022 0.015 -0.283" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="2.15" effort="1" velocity="1" />
+  </joint>
+  <joint name="J022" type="revolute">
+    <parent link="KT021" />
+    <child link="KT022" />
+    <origin xyz="-0.034 0.007 -0.309" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.65" upper="0.65" effort="1" velocity="1" />
+  </joint>
+  <joint name="J023" type="revolute">
+    <parent link="KT018" />
+    <child link="KT023" />
+    <origin xyz="0.004 0 -0.036" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.4" upper="0.4" effort="1" velocity="1" />
+  </joint>
+  <joint name="J024" type="revolute">
+    <parent link="KT022" />
+    <child link="KT024" />
+    <origin xyz="0.004 0 -0.036" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.4" upper="0.4" effort="1" velocity="1" />
+  </joint>
+</robot>

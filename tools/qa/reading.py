@@ -54,7 +54,7 @@ def boot(browser, out, baseline=None):
     page.evaluate("()=>openMesh('synthetic.mesh','assembly.cvm')")
     page.evaluate("""report=>{
       const code=document.querySelector("#home-arm .home-feature-copy small:nth-of-type(2)").textContent.split(" · ")[0];
-      report.parts.forEach((p,i)=>p.name=code+"_样件甲.SLDPRT-"+(i+1));
+      report.parts.forEach((p,i)=>p.name=code+"_右臂支座.SLDPRT-"+(i+1));
       RobotoRepo.ready(report); RobotoRepo.selectPart(1);
     }""",report)
     page.wait_for_function("document.querySelector('.linked-page img')?.naturalWidth > 0")
@@ -106,8 +106,16 @@ def checks(page,out):
     page.locator("#reading-open").click()
     for key,value in [("start","last"),("layout","model"),("hideSeconds",2),("font",130),("doubleTap","true")]:
         control(page,key,value)
-    page.locator("#reading-about summary").click()
-    assert not page.locator("#author-info").text_content()
+    page.locator("#reading-about").click()
+    assert page.locator("#kantu-about").is_visible()
+    assert page.locator(".ka-handle").inner_text() == "Azhu9701"
+    page.wait_for_function("document.getElementById('ka-robot').naturalWidth > 0")
+    page.locator("[data-ka-panel=author]").click()
+    assert page.locator(".ka-address").inner_text() == "https://github.com/Azhu9701"
+    page.keyboard.press("Escape")
+    assert not page.locator("#ka-detail").is_visible()
+    page.locator(".ka-nav [data-ka-back]").click()
+    assert page.locator("#reading-settings").is_visible()
     page.screenshot(path=out/"settings.png")
     page.locator("#reading-settings [data-close-panel]").click()
     print("large",sizes(page))

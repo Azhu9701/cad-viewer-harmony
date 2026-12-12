@@ -10,7 +10,8 @@ import { image } from '@kit.ImageKit';
 import { pdfService } from '@kit.PDFKit';
 import { LocalProject } from './LocalProject';
 import { AimanApi } from './AimanApi';
-import { common } from '@kit.AbilityKit';
+import { bundleManager, common } from '@kit.AbilityKit';
+import { handleAboutAction } from './About';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { cailemeAuth, bytesSha256, CAILEME_API_BASE, CAILEME_MANAGE } from './SiwnaAuth';
 import { generatePreviewPlugin, requestReviewAdvice, requestEngineeringReply, EngineeringMessage } from './PreviewPluginGenerator';
@@ -74,10 +75,16 @@ struct Index {
   private onCailemeRevision(): void { this.updateCailemeStatus(); }
   private localProject: LocalProject = new LocalProject();
 
+  private aboutPageVisible: boolean = false;
+  private aboutBusy: boolean = false;
   private robotLibraryVisible: boolean = false;
   private robotApi: AimanApi = new AimanApi();
 
   onBackPress(): boolean {
+    if (this.aboutPageVisible) {
+      this.runJs('window.KantuAbout.back()');
+      return true;
+    }
     if (!this.robotLibraryVisible) return false;
     this.runJs('window.RobotLibrary.back()');
     return true;
@@ -85,6 +92,31 @@ struct Index {
 
   aboutToDisappear(): void {
     this.robotApi.cancelAll();
+  }
+
+  private setAboutVisible(visible: boolean): string {
+    this.aboutPageVisible = visible;
+    if (!visible) return '';
+    try {
+      return bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName;
+    } catch (_) { return ''; }
+  }
+
+  private async aboutAction(id: number, action: string): Promise<void> {
+    if (!this.aboutPageVisible || !Number.isSafeInteger(id)) return;
+    if (this.aboutBusy) {
+      this.runJs(`window.KantuAbout.result(${id}, "请等上一次操作完成")`);
+      return;
+    }
+    this.aboutBusy = true;
+    let message = '';
+    try {
+      const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      message = await handleAboutAction(host, action);
+    } catch (_) {
+      message = action === 'save' ? '保存失败，请重试' : action === 'copy' ? '请长按主页地址复制' : '无法打开链接';
+    } finally { this.aboutBusy = false; }
+    if (this.aboutPageVisible) this.runJs(`window.KantuAbout.result(${id}, ${JSON.stringify(message)})`);
   }
 
   private setRobotLibraryVisible(visible: boolean): void {
@@ -124,68 +156,14 @@ struct Index {
     this.mcp = server;
   }
 
-  // End-to-end check without the document picker: run the bundled sample
-  // through the native converter and render the result.
-  async selfTest(linkedRequest: number = 0): Promise<void> {
-    const sandboxPath = getContext(this).filesDir + '/selftest_example.sldprt';
-    const content = await getContext(this).resourceManager.getRawFileContent('samples/example.sldprt');
-    const target = fileIo.openSync(sandboxPath, fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-    fileIo.writeSync(target.fd, content.buffer as ArrayBuffer);
-    fileIo.closeSync(target);
-    // Same order as a real open: SolidWorks display mesh first.
-    const displayMeshPath = getContext(this).filesDir + '/display.mesh';
-    const cachedDisplay = this.cachedDisplayMeshFor(sandboxPath);
-    if (fileIo.accessSync(cachedDisplay)) {
-      fileIo.copyFileSync(cachedDisplay, displayMeshPath);
-      this.openSampleDisplay('example.sldprt (缓存)', 0, linkedRequest);
-      return;
-    }
-    const startedAt = Date.now();
-    const displayTriangles: number = extractDisplayMesh(sandboxPath, displayMeshPath) as number;
-    const nativeMs = Date.now() - startedAt;
-    if (displayTriangles > 0) {
-      fileIo.copyFileSync(displayMeshPath, cachedDisplay);
-      this.openSampleDisplay('example.sldprt', nativeMs, linkedRequest);
-      return;
-    }
-    if (linkedRequest !== 0) {
-      const fallback = JSON.parse(convertToMesh(sandboxPath, displayMeshPath) as string) as MeshReport;
-      if (!fallback.ok || fallback.triangles <= 0) throw new Error('示例模型没有可显示的几何');
-      this.openSampleDisplay('example.sldprt', Date.now() - startedAt, linkedRequest);
-      return;
-    }
-    const cachedStep = this.cachedStepFor(sandboxPath);
-    if (fileIo.accessSync(cachedStep)) {
-      fileIo.copyFileSync(cachedStep, this.currentFile());
-      if (!fileIo.accessSync(this.currentMesh())) {
-        this.buildMesh(sandboxPath);
-      }
-      this.openCurrent('example.sldprt (缓存)');
-      return;
-    }
-    const started = Date.now();
-    const report: string = convertToStep(sandboxPath, this.currentFile()) as string;
-    const seconds = Math.round((Date.now() - started) / 100) / 10;
-    const parsed: ConversionReport = JSON.parse(report) as ConversionReport;
-    if (parsed.ok !== true) {
-      this.runJs(`showStatus('自检转换失败：' + ${JSON.stringify(parsed.error)})`);
-      return;
-    }
-    fileIo.copyFileSync(this.currentFile(), cachedStep);
-    if (this.useMeshDisplay) this.buildMesh(sandboxPath);
-    this.lastMeshes = 0;
-    this.runJs(`showStatus('自检：转换 ' + ${seconds} + ' 秒，面 ' + ${parsed.faces})`);
-    this.openCurrent('example.sldprt');
-  }
-
-  private openSampleDisplay(name: string, nativeMs: number, linkedRequest: number): void {
-    const url = JSON.stringify(LOCAL_HOST + '/display.mesh');
-    const label = JSON.stringify(name);
+  // Packaged examples are read independently of the active local project and its cache.
+  private async selfTest(linkedRequest: number = 0): Promise<void> {
     if (linkedRequest === 0) {
-      this.runJs(`openMesh(${url}, ${label}, ${nativeMs})`);
+      this.runJs('window.RobotoRepo.openArm()');
       return;
     }
-    this.runJs(`openMesh(${url}, ${label}, ${nativeMs})
+    const url = JSON.stringify(LOCAL_HOST + '/roboto/arm-01.cvm');
+    this.runJs(`openMesh(${url}, "ARM-01 示例连杆")
       .then(() => LinkedDocs.sampleReady(${linkedRequest}, true))
       .catch(error => { LinkedDocs.sampleReady(${linkedRequest}, false); showStatus(error.message); })`);
   }
@@ -208,33 +186,6 @@ struct Index {
     }
   }
 
-  private async openRobotoArm(): Promise<void> {
-    const context = getContext(this);
-    const name = 'D01手臂装配体（右）装配体.SLDASM';
-    const directory = context.filesDir + '/roboto-v2-arm';
-    try {
-      if (!fileIo.accessSync(directory)) fileIo.mkdirSync(directory);
-      const bytes = await context.resourceManager.getRawFileContent('roboto/assembly-inputs.json');
-      const reader = new util.TextDecoder('utf-8');
-      const inputs = JSON.parse(reader.decodeToString(bytes)) as RobotoAsset[];
-      for (const input of inputs) {
-        const path = directory + '/' + input.name;
-        if (!fileIo.accessSync(path)) await this.copyRobotoRaw('roboto/files/' + input.sha, path);
-      }
-      const started = Date.now();
-      const meshPath = context.filesDir + '/display.mesh';
-      const report = loadAssembly(directory + '/' + name, meshPath) as string;
-      const parsed = JSON.parse(report) as MeshReport;
-      if (parsed.triangles <= 0) throw new Error('右臂未生成几何');
-      const url = JSON.stringify(LOCAL_HOST + '/display.mesh');
-      this.runJs(`openMesh(${url}, ${JSON.stringify(name)}, ${Date.now() - started})
-        .then(() => RobotoRepo.ready(${JSON.stringify(report)}))
-        .catch(error => RobotoRepo.error(error.message))`);
-    } catch (error) {
-      const message = (error as BusinessError).message || '右臂装配无法打开';
-      this.runJs(`RobotoRepo.error(${JSON.stringify(message)})`);
-    }
-  }
 
   private isRobotoHash(hash: string): boolean {
     return /^[a-f0-9]{40}$/.test(hash);
@@ -807,7 +758,7 @@ struct Index {
       if (hash && !this.isRobotoHash(hash)) throw new Error('图纸来源无效');
       const raw = hash ? 'roboto/files/' + hash : (roboto ? 'roboto/arm-drawing.pdf' : 'viewer/linked/arm-drawing.pdf');
       const path = localId ? this.localProject.path(localId) :
-        context.filesDir + (hash ? '/' + hash + '.pdf' : (roboto ? '/roboto-cnc-drawing.pdf' : '/linked-demo-drawing.pdf'));
+        context.filesDir + (hash ? '/' + hash + '.pdf' : (roboto ? '/kt01-kt006-drawing.pdf' : '/linked-demo-drawing.pdf'));
       if (!localId) await this.copyRobotoRaw(raw, path);
       loaded = doc.loadDocument(path) === pdfService.ParseResult.PARSE_SUCCESS;
       if (!loaded) throw new Error('图纸页无法打开');
@@ -872,7 +823,7 @@ struct Index {
     if (name === 'viewer_selftest') {
       this.runJs('window.LinkedDocs?.clear()');
       await this.selfTest();
-      return 'self test done';
+      return 'KT-01 example requested';
     }
     if (name === 'viewer_open') {
       const target = args.get('path') ?? '';
@@ -1214,6 +1165,8 @@ struct Index {
         .backgroundColor(Color.Transparent)
         .javaScriptProxy({
           object: {
+            aboutVisible: (visible: boolean): string => this.setAboutVisible(visible),
+            aboutAction: (id: number, action: string) => { this.aboutAction(id, action); },
             robotLibraryVisible: (visible: boolean) => { this.setRobotLibraryVisible(visible); },
             robotRead: (id: number, op: string, key: string, page: number, category: string, open: boolean) => {
               this.readRobot(id, op, key, page, category, open);
@@ -1229,7 +1182,7 @@ struct Index {
             renderLinkedDrawing: (page: number, request: number) => {
               this.renderLinkedDrawing(page, request);
             },
-            openRobotoArm: () => { this.openRobotoArm(); },
+            openRobotoArm: () => { this.runJs('window.RobotoRepo.openArm()'); },
             renderRobotoDrawing: (page: number, request: number) => { this.renderLinkedDrawing(page, request, true); },
             renderRobotoPdf: (hash: string, page: number, request: number) => { this.renderLinkedDrawing(page, request, false, hash); },
             renderRobotoSwDrawing: (hash: string, request: number) => { this.renderRobotoSwDrawing(hash, request); },
@@ -1265,7 +1218,7 @@ struct Index {
             renderLocalSwDrawing: (id: number, request: number) => { this.renderRobotoSwDrawing('', request, id); }
           },
           name: 'Harmony',
-          methodList: ['robotLibraryVisible', 'robotRead', 'robotCancel', 'robotOpenLink',
+          methodList: ['aboutVisible', 'aboutAction', 'robotLibraryVisible', 'robotRead', 'robotCancel', 'robotOpenLink',
             'pickFile', 'openLinkedSample', 'renderLinkedDrawing', 'openRobotoArm', 'renderRobotoDrawing',
             'renderRobotoPdf', 'renderRobotoSwDrawing', 'saveRobotoOriginal', 'openRobotoPart', 'openRobotoAssembly', 'openRobotoZipPart',
             'switchLocalProject', 'exportCad',
@@ -1281,6 +1234,9 @@ struct Index {
               let rawPath = '';
               if (url === LOCAL_HOST + '/linked/parts.xlsx') rawPath = 'viewer/linked/parts.xlsx';
               if (url === LOCAL_HOST + '/roboto/index.json') rawPath = 'viewer/linked/roboto-v2-index.json';
+              if (url === LOCAL_HOST + '/roboto/kt01.cvm') rawPath = 'demo/kt01.cvm';
+              if (url === LOCAL_HOST + '/roboto/kt01.json') rawPath = 'demo/kt01.json';
+              if (url === LOCAL_HOST + '/roboto/arm-01.cvm') rawPath = 'demo/arm-01.cvm';
               if (url === LOCAL_HOST + '/roboto/cnc-bom.xlsx') rawPath = 'roboto/cnc-bom.xlsx';
               const assetPrefix = LOCAL_HOST + '/roboto/file/';
               if (url.startsWith(assetPrefix)) {

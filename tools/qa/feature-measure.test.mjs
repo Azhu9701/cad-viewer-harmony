@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Azhu9701
 // Run with node --test tools/qa/feature-measure.test.mjs. No npm dependencies.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -68,19 +70,25 @@ test("截面为实际三角形交线，支持边上吸附，越界不报假结�
   const wedge=mesh([0,0,0, 10,0,0, 0,5,0, 0,0,4],[0,1,2,0,1,3,0,2,3,1,2,3]);
   assert.deepEqual(section([wedge],"z",2).evidence.size,[5,2.5]);
 });
-for (const [name,raw,target,diameter] of [["r19",ARM_MESH[0],[-30.75974575+19,183.59482346,18.24530502],38],
-  ["pin",PIN_MESH[0],[42.8779007+4,-281.15261837,9.5],8]]) {
+// KT101 has an undersized R18.70 bore. KT102 has two distinct coaxial Ø8 lands.
+for (const [name,raw,target,diameter] of [["r19",ARM_MESH[0],[18.7,0,12],37.4],
+  ["pin",PIN_MESH[0],[4,0,36],8]]) {
   test(`真实 ${name} 网格拟合与同源 STEP 实体匹配`,async () => {
     const bytes=await readFile(new URL(`assets/review/${name}.step`,viewer));
     const source=stepEvidence(bytes);
     const t=topology(mesh(raw.p,raw.i));
     const triangle=t.faces.findIndex(f=>f?.edges.some(e=>Math.hypot(...t.points[e.u].map((v,i)=>v-target[i]))<.01));
+    assert.ok(triangle>=0,`${name} lacks a rim vertex at ${target}`);
     const p=hit(target,triangle,.1);
     const estimate=result("diameter",[snap("diameter",t,p)]);
     const native=result("diameter",[snap("diameter",t,p,source)]);
     assert.equal(estimate.source,"mesh"); approx(estimate.value,diameter,.001);
     assert.equal(native.source,"native"); approx(native.value,diameter);
     assert.ok(native.entities.length);
+    const center=result("center",[snap("center",t,p,source)]);
+    assert.equal(center.source,"native");
+    assert.equal(center.value.length,3);
+    center.value.forEach((v,i)=>approx(v,[0,0,target[2]][i]));
     const shifted=source.map(s=>({...s,point:[s.point[0]+1,...s.point.slice(1)]}));
     assert.equal(result("diameter",[snap("diameter",t,p,shifted)]).source,"mesh");
     console.log({name,triangle,estimate:estimate.value,nominal:native.value,entities:native.entities});

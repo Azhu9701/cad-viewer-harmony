@@ -29,7 +29,11 @@
     byId("arm-exit-full").hidden = !full;
     const label = byId("linked-title").textContent;
     const drawing = byId("linked-dock-tabs").querySelector('[data-document="drawing"][aria-pressed="true"]');
-    byId("arm-doc-name").textContent = label.startsWith("PDF") && drawing ? byId("linked-dock-part").textContent.replace(/^RB[0-9]+_[0-9]+\s*/, "") + " 加工图" : label.startsWith("XLSX") ? "加工清单" : label;
+    const demo = window.RobotoRepo?.assemblyReady?.() && !window.RobotoRepo.context?.()?.assembly;
+    const partName = byId("linked-dock-part").textContent;
+    byId("arm-doc-name").textContent = label.startsWith("PDF") && drawing
+      ? partName + (demo ? " · 网格投影图" : " 加工图")
+      : label.startsWith("XLSX") ? (demo ? "整机清单" : "加工清单") : label;
     byId("arm-doc-type").textContent = /^(PDF|XLSX)/.test(label) ? label : "";
     byId("arm-doc-review").hidden = byId("linked-review").hidden;
   }
@@ -63,7 +67,6 @@
   byId("home-arm").onclick = () => RobotoRepo.openArm();
   byId("workspace-part").onclick = () => RobotoRepo.showPart();
   byId("workspace-model").onclick = () => byId("linked-close").click();
-  byId("arm-review").onclick = () => window.DrawingReview?.openFromDrawing("r19");
   byId("arm-doc-review").onclick = () => byId("linked-review").click();
   byId("arm-more").onclick = (event) => {
     const open = body.classList.toggle("arm-more-open");
