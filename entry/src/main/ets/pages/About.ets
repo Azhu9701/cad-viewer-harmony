@@ -4,6 +4,12 @@ import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 
 const PROFILE: string = 'https://github.com/Azhu9701';
+const LINKS: Map<string, string> = new Map<string, string>([
+  ['profile', PROFILE],
+  ['github', 'https://github.com/Azhu9701/cad-viewer-harmony'],
+  ['gitee', 'https://gitee.com/chentai_admin/cad-viewer-harmony'],
+  ['gitcode', 'https://gitcode.com/gcw_javqMRzf/cad-viewer-harmony'],
+]);
 const REWARD: string = 'viewer/linked/about/wechat.png';
 
 // Only the bundled image may be exported. No file name, URI or image data comes from the WebView.
@@ -45,13 +51,15 @@ async function saveReward(context: common.UIAbilityContext): Promise<string> {
 
 export async function handleAboutAction(context: common.UIAbilityContext, action: string): Promise<string> {
   try {
+    const link = LINKS.get(action);
+    if (link !== undefined) {
+      await context.startAbility({ action: 'ohos.want.action.viewData', uri: link, entities: ['entity.system.browsable'] });
+      return '';
+    }
     switch (action) {
       case 'copy':
         await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, PROFILE));
         return '已复制主页地址';
-      case 'profile':
-        await context.startAbility({ action: 'ohos.want.action.viewData', uri: PROFILE, entities: ['entity.system.browsable'] });
-        return '';
       case 'save':
         return saveReward(context);
       default:

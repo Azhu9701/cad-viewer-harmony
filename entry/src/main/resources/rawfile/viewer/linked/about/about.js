@@ -7,6 +7,12 @@
   const qr = document.getElementById("ka-wechat");
   const save = detail.querySelector('[data-ka-action="save"]');
   const profile = detail.querySelector(".ka-address").textContent;
+  const links = new Map([
+    ["profile", profile],
+    ["github", "https://github.com/Azhu9701/cad-viewer-harmony"],
+    ["gitee", "https://gitee.com/chentai_admin/cad-viewer-harmony"],
+    ["gitcode", "https://gitcode.com/gcw_javqMRzf/cad-viewer-harmony"],
+  ]);
   const labels = {author:"Azhu9701", project:"项目仓库", support:"微信赞赏"};
   let configured = false;
   let pending = false;
@@ -90,8 +96,8 @@
     try {
       if (window.Harmony?.aboutAction) {
         window.Harmony.aboutAction(id, action);
-      } else if (action === "profile") {
-        window.open(profile,"_blank","noopener,noreferrer");
+      } else if (links.has(action)) {
+        window.open(links.get(action), "_blank", "noopener,noreferrer");
         result(id, "");
       } else if (action === "copy" && navigator.clipboard) {
         navigator.clipboard.writeText(profile).then(() => result(id,"已复制主页地址"), () => result(id,"请长按主页地址复制"));

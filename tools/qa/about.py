@@ -7,6 +7,11 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 VIEWER = ROOT / "entry/src/main/resources/rawfile/viewer"
 PROFILE = "https://github.com/Azhu9701"
+REPOS = {
+    "github": "https://github.com/Azhu9701/cad-viewer-harmony",
+    "gitee": "https://gitee.com/chentai_admin/cad-viewer-harmony",
+    "gitcode": "https://gitcode.com/gcw_javqMRzf/cad-viewer-harmony",
+}
 
 
 def check(browser, width, height, theme, large, out):
@@ -97,7 +102,30 @@ def check(browser, width, height, theme, large, out):
         page.evaluate("id=>KantuAbout.result(id,'已复制主页地址')",new)
         assert "已复制" in page.locator("#ka-status").inner_text()
         page.keyboard.press("Escape");page.locator("#ka-detail").wait_for(state="hidden");frame(12)
-        open_panel("project"); assert page.locator(".ka-repos button").count()==3;back()
+        open_panel("project")
+        assert page.locator(".ka-repos button:enabled").count() == len(REPOS)
+        assert page.locator(".ka-repos").evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+        for name in REPOS:
+            request_id = action(name)
+            page.evaluate("id => KantuAbout.result(id, '')", request_id)
+        # Exercise stand-alone browsers without contacting any external site.
+        page.evaluate("""() => {
+            window.savedBridge = window.Harmony;
+            window.Harmony = undefined;
+            window.openedLinks = [];
+            window.open = (...args) => openedLinks.push(args);
+        }""")
+        for name in REPOS:
+            page.locator(f".ka-repos [data-ka-action={name}]").click()
+        back()
+        open_panel("author")
+        page.locator('[data-ka-action=profile]').click()
+        assert page.evaluate("openedLinks") == [
+            [url, "_blank", "noopener,noreferrer"] for url in [*REPOS.values(), PROFILE]
+        ]
+        page.evaluate("window.Harmony = window.savedBridge")
+        back()
+        frame(12)
         open_panel("support")
         if large:
             page.wait_for_function("document.querySelector('#ka-status').textContent.includes('无法显示')")

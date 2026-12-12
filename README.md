@@ -28,6 +28,7 @@ hvigorw --mode module -p module=entry@default -p product=default assembleHap --n
 ## 代码与数据边界
 
 - [ArkUI 入口](entry/src/main/ets/pages/Index.ets)承载 ArkWeb、文件选择、原生转换、图纸渲染和相册保存。查看器使用[网页入口](entry/src/main/resources/rawfile/viewer/index.html)及[可编辑渲染源码](tools/web-viewer/viewer.js)。
+- 进入「设置 → 关于看图 → 项目仓库」可打开 [GitHub](https://github.com/Azhu9701/cad-viewer-harmony)、[Gitee](https://gitee.com/chentai_admin/cad-viewer-harmony)、[GitCode](https://gitcode.com/gcw_javqMRzf/cad-viewer-harmony) 上的源码。开发者主页可打开或复制。微信赞赏完全自愿，未附正式图片时无法保存。
 - 读取用户选定的模型和图纸在设备上完成。工程匹配有多个候选时，请人工确认。保留原始文件，测量和修复结果需结合原生几何与制图条件判断。
 - 机器人库、账号服务和在线助手需要联网。发送当前样件的证据前可查看发送内容并确认。参阅[助手说明](docs/mobile-review-harness.md)、[参考资料授权](docs/engineering-knowledge-sources.md)和[预览插件](docs/preview-plugins.md)。
 - [本机调试服务](entry/src/main/ets/mcp/McpServer.ets)监听设备回环地址 `127.0.0.1:18080`，可读取当前视口、设置视角、复位、剖切和测量。需要 USB 调试时可用 `hdc fport tcp:18080 tcp:18080`，仅连接可信主机。服务没有单独的身份验证。
