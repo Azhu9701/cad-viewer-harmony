@@ -2,6 +2,12 @@
 
 网页查看器使用 **Open CASCADE Technology 7.6.1** 读取 CAD 模型。应用自有代码由 Azhu9701 按 GPL-3.0-or-later 提供。第三方组件保留各自的版权、许可证和例外条款。分发应用时应一并提供本文引用的许可与通知。分发含导入器的程序时，还应在相同下载渠道提供与二进制相对应、可修改和重新构建的源码。
 
+## 0.1.50 新增组件
+
+- `linked/studio/mesh-kit.js` 与查看器共用锁定的 Three.js 及 MIT 许可。`npm --prefix tools/web-viewer run build` 使用 `mesh-kit.js` 源码重新生成，`run check` 同时验证两份产物。
+- `linked/studio/plot-vendor/` 的 PDF.js 6.5.438 和 Adobe CMap 均带许可。见[许可证与确定性重建](kantu-plot.md)。
+- [自部署协作服务](../services/kantu-sync/README.md) 的自有代码遵循仓库根许可，用户数据存放在部署者指定目录。
+
 ## 重建网页查看器
 
 在仓库根目录运行以下命令。验证时使用 Node.js 26.14.0 和 npm 11.21.3。首次安装需要从公共 npm 仓库获取[锁文件](../tools/web-viewer/package-lock.json)指定的依赖。保留平台可选依赖，让 esbuild 使用匹配的本机程序。

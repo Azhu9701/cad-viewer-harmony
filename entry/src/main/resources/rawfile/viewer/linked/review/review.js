@@ -74,11 +74,11 @@
     }
     const f=current.features[candidate], radius=f.diameter_mm/2;
     const [x,y]=f.axis_origin_mm;
-    ctx.strokeStyle="#82dfcb";ctx.lineWidth=3;
     for(const z of f.trim_vertex_z_range_mm){
       ctx.beginPath();
       for(let j=0;j<=48;j++){const a=j*Math.PI/24;const [u,v]=project([x+Math.cos(a)*radius,y+Math.sin(a)*radius,z]);if(j)ctx.lineTo(u,v);else ctx.moveTo(u,v);}
-      ctx.stroke();
+      ctx.strokeStyle="#101622";ctx.lineWidth=5;ctx.stroke();
+      ctx.strokeStyle="#a6c1ff";ctx.lineWidth=3;ctx.stroke();
     }
   }
   new ResizeObserver(drawMesh).observe(by("review-canvas"));
@@ -105,6 +105,7 @@
     by("review-location").textContent=current.location;
     for(const type of ["pdf","step"]) { const a=by(`review-${type}`);a.href=`assets/review/${current.key}.${type}`;a.download=current[type]; }
     by("review-verdict").textContent=value.state;
+    by("review-verdict").dataset.state=value.state;
     by("review-values").replaceChildren();
     for (const [k,v] of [["零件版本",current.part],["图纸允许区间",current.bounds.map(n=>n.toFixed(2)).join("–")+" mm"],["STEP 复算",value.measures[0].toFixed(3)+" mm"],["差值或候选",value.measures.length>1?"2 个候选，需核对引线":`距区间 ${value.delta.toFixed(2)} mm`]]){
       const row=put("div","",by("review-values"));put("dt",k,row);put("dd",v,row);

@@ -20715,7 +20715,12 @@ void main() {
       throw error;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(1842980, 1);
+    const applyCanvasTheme = () => {
+      const color = getComputedStyle(document.documentElement).getPropertyValue("--model-bg").trim();
+      renderer.setClearColor(color || "#131e31", 1);
+    };
+    applyCanvasTheme();
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyCanvasTheme);
     window.setArmGrid = (visible) => renderer.setClearAlpha(visible ? 0 : 1);
     view.appendChild(renderer.domElement);
     var scene = new Scene();
@@ -20977,6 +20982,7 @@ void main() {
       return seed >>> 0;
     }
     function clearModel(keepParts = false) {
+      window.KantuModelLab?.close();
       featureTool?.restore(null);
       clearMeasurement();
       anglePicks = [];
@@ -21006,12 +21012,15 @@ void main() {
       }
     }
     window.clearProjectModel = () => {
+      window.KantuFiles?.remember(null);
       clearModel();
       lastBox = null;
       window.RobotoRepo?.resetAssembly();
     };
     function frameModel(box, direction = modelDirection, name = "") {
       modelName = String(name || "\u4E09\u7EF4\u6A21\u578B");
+      const active = window.KantuFiles?.current();
+      if (active && (!/[.](dwg|dxf)$/i.test(name) || active.name !== name)) window.KantuFiles.remember(null);
       applyDisplayMode();
       window.WorkspaceUI?.showViewer();
       window.RobotoRepo?.resetAssembly();
@@ -21106,11 +21115,13 @@ void main() {
       );
     }
     async function openStep(url, name, cacheKey) {
+      window.KantuPMI?.clear();
       const started = performance.now();
       showStatus("\u6B63\u5728\u8BFB\u53D6 " + name);
       const response = await fetch(url);
       if (!response.ok) throw new Error("\u6587\u4EF6\u6CA1\u6709\u8BFB\u5230\u3002");
       const bytes = new Uint8Array(await response.arrayBuffer());
+      window.KantuPMI?.readStep(bytes, name);
       const key2 = "v3:" + (cacheKey || name) + ":" + bytes.length + ":" + hashBuffer(bytes);
       const cached = await meshCacheGet(key2);
       const cachedUsable = cached && Array.isArray(cached.meshes) && cached.meshes.length > 0 && cached.meshes[0] && cached.meshes[0].attributes && cached.meshes[0].attributes.position;
@@ -21165,6 +21176,7 @@ void main() {
       );
     }
     async function openMesh(url, name, nativeMsValue) {
+      window.KantuPMI?.clear();
       if (nativeMsValue !== void 0) nativeMs = Number(nativeMsValue) || 0;
       console.log("[openMesh] native=" + nativeMsValue + " -> " + nativeMs);
       const started = performance.now();
@@ -21225,6 +21237,7 @@ void main() {
     }
     window.openMesh = openMesh;
     async function openLines(url, name) {
+      window.KantuPMI?.clear();
       const started = performance.now();
       const response = await fetch(url);
       if (!response.ok) throw new Error("\u8BFB\u53D6\u5931\u8D25\uFF1A" + response.status);
@@ -21256,6 +21269,40 @@ void main() {
       return true;
     }
     window.openLines = openLines;
+    window.KantuScene = Object.freeze({
+      THREE: {
+        ...window.Urdf3D,
+        Float32BufferAttribute,
+        MeshBasicMaterial,
+        LineSegments,
+        LineBasicMaterial,
+        Vector2,
+        Vector3,
+        Plane,
+        Matrix4,
+        Raycaster,
+        Color,
+        Box3,
+        DoubleSide,
+        PerspectiveCamera
+      },
+      getOcct,
+      model,
+      scene,
+      renderer,
+      camera: currentCamera,
+      controls: () => controls,
+      refresh: () => renderer.render(scene, currentCamera()),
+      meshes: () => partRanges.length && fullIndexArray && originalPositions ? partRanges.flatMap((part, i) => part.count ? [meshFor(null, i)] : []) : null,
+      pick: pickArmHit,
+      shift: (i) => partShift(i).toArray(),
+      visibility,
+      setVisibility,
+      identity: cadIdentity,
+      bounds: modelBounds,
+      native: () => nativeFeatures,
+      load: (files, name) => buildFromMeshes(files, name)
+    });
     function buildFromMeshes(meshes, name, features = []) {
       clearModel();
       nativeFeatures = features;
@@ -21268,7 +21315,7 @@ void main() {
         geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
         const normal = mesh.attributes.normal && mesh.attributes.normal.array;
         if (normal) geometry.setAttribute("normal", new Float32BufferAttribute(normal, 3));
-        geometry.setIndex(indices);
+        geometry.setIndex(ArrayBuffer.isView(indices) ? new BufferAttribute(indices, 1) : indices);
         if (!normal) geometry.computeVertexNormals();
         const object = new Mesh(
           geometry,
@@ -21279,6 +21326,7 @@ void main() {
             side: DoubleSide
           })
         );
+        if (mesh.name) object.name = String(mesh.name);
         model.add(object);
         geometry.computeBoundingBox();
         if (geometry.boundingBox) box.union(geometry.boundingBox);
@@ -21309,6 +21357,7 @@ void main() {
       return matrix;
     }
     async function openSolidWorks(url) {
+      window.KantuPMI?.clear();
       showStatus("\u6B63\u5728\u8BFB\u53D6 SolidWorks");
       const response = await fetch(url);
       if (!response.ok) throw new Error("SolidWorks \u7ED3\u679C\u6CA1\u6709\u8BFB\u5230\u3002");
@@ -22135,7 +22184,11 @@ void main() {
     var quickMenu = null;
     var activeTouchCount = 0;
     function meshFor(object, index) {
-      const part = { index, name: partRanges[index]?.name || model.children[index]?.name || modelName };
+      const part = {
+        index,
+        name: partRanges[index]?.name || model.children[index]?.name || modelName,
+        color: partRanges[index]?.color || object?.material?.color?.getHex?.()
+      };
       const range = partRanges[index];
       if (range && fullIndexArray && originalPositions) {
         return {

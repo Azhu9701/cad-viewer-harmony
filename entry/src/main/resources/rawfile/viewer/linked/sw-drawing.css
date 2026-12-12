@@ -23,7 +23,7 @@
 .swd-frame rect { fill:transparent; stroke:transparent; pointer-events:all; cursor:pointer; }
 .sw-drawing[data-mode="view"] rect[data-sw-hit="view"],
 .sw-drawing[data-mode="dimension"] rect[data-sw-hit="dimension"],
-.sw-drawing[data-mode="annotation"] rect[data-sw-hit="annotation"] { stroke:#086d6655; fill:#087a701c; stroke-width:1; }
+.sw-drawing[data-mode="annotation"] rect[data-sw-hit="annotation"] { stroke:var(--primary); stroke-opacity:.38; fill:var(--paper-highlight); stroke-width:1; }
 .sw-drawing .swd-frame rect.swd-selected { fill:#ffb30054; stroke:#b34302; stroke-width:2.5; }
 .swd-tabs { margin:10px 0 6px; }
 .swd-tabs button { flex:1; font-weight:600; white-space:nowrap; padding:5px 2px; }

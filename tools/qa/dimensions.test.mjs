@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// node tools/qa/dimensions.test.mjs
+import assert from "node:assert/strict";
+globalThis.window=globalThis;
+const entry=new URL("../../entry/src/main/resources/rawfile/viewer/linked/studio/",import.meta.url);
+await import(new URL("dxf.js",entry));
+await import(new URL("dimensions.js",entry));
+const M=window.KantuDimensions, DX=window.KantuDxf, pi=Math.PI;
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+const line=(id,a,b)=>({id,type:"line",points:[a,b],layer:"0"});
+const seg=line("s",[1,2],[4,6]), axis=line("axis",[1,2],[10,2]);
+const arc={id:"a",type:"arc",points:[[10,20]],start:3*pi/2,end:pi/2,r:5,layer:"0"};
+const circle={id:"circle",type:"circle",points:[[10,20]],r:5,layer:"0"};
+const pts=[{type:"point",points:[[4,6]]},{type:"point",points:[[1,2]]}];
+const dim=(kind,items,options)=>M.build(kind,items,{height:1,offset:2,...options});
+assert.equal(dim("coordinate",[seg],{index:1}).label,"X=4.00  Y=6.00");
+assert.deepEqual(dim("coordinate",[seg],{index:2}).value,[2.5,4]);
+assert.deepEqual(dim("coordinate",[arc],{index:0,ratio:2}).value,[20,40]);
+close(dim("coordinate",[arc],{index:2}).value[0],15);
+close(dim("horizontal",[seg]).value,3); close(dim("vertical",[seg]).value,4);
+close(dim("aligned",[seg]).value,5); close(dim("aligned",pts,{ratio:2}).value,10);
+assert.equal(dim("radius",[arc]).label,"R5.00");assert.equal(dim("diameter",[circle],{unit:"mm"}).label,"Ø10.00 mm");
+close(dim("angle",[axis,seg]).value,Math.atan2(4,3)*180/pi);
+close(dim("angle",[axis,seg],{supplementary:true}).value,180-Math.atan2(4,3)*180/pi);
+close(dim("angle",[arc],{ratio:10}).value,180);close(dim("angle",[{...arc,start:0,end:3*pi/2}]).value,270);
+close(dim("arc",[arc]).value,5*pi);
+assert.throws(()=>dim("horizontal",[line("z",[0,0],[0,4])]),/投影长度/);
+assert.throws(()=>dim("angle",[axis,axis]),/平行线/);
+assert.throws(()=>dim("radius",[arc],{angle:180}),/不在圆弧/);
+assert.throws(()=>dim("aligned",[seg],{height:0}),/字高/);
+assert.ok(dim("aligned",[seg],{style:"dot"}).parts.filter(p=>p.type==="circle").length===2);
+assert.equal(dim("aligned",[seg],{style:"tick"}).parts.filter(p=>p.type==="polyline").length,0);
+const cross=line("sec",[13,10],[13,30]), tangent=line("tan",[15,10],[15,30]);
+const centerCross=line("mid",[0,20],[20,20]);
+const hits=M.intersections(arc,cross);assert.deepEqual(hits,[[13,16],[13,24]]);
+const parts=M.splitArc(arc,[cross,cross,tangent,centerCross]);assert.equal(parts.length,4);
+const span=ar=>(ar.end-ar.start+2*pi)%(2*pi)||2*pi;
+close(parts.reduce((s,a)=>s+span(a),0),pi);assert.equal(parts[0].id,arc.id);
+assert.equal(new Set(parts.map(e=>e.id)).size,4);
+for(const cut of [line("left",[7,10],[7,30]),line("short",[13,5],[13,12]),line("end",[10,10],[10,30]),tangent,{...cross,hidden:true},{...cross,layout:"Paper"},circle]) {
+  assert.deepEqual(M.splitArc(arc,[cut]),[arc]);
+}
+const other={...circle,id:"second",points:[[16,20]]};
+assert.equal(M.splitArc(arc,[other]).length,3);
+assert.equal(M.splitArc(arc,[{...other,type:"arc",start:0,end:pi}]).length,2);
+assert.equal(M.splitArc(arc,[{...cross,type:"polyline",points:[[13,10],[13,16],[13,30]]}]).length,3);
+const doc=DX.create(); doc.entities.push(arc,cross,seg);
+const plan=M.planCuts(doc,[arc],"Model");assert.equal(plan.cuts,2);
+assert.equal(M.planCuts(doc,[arc],"Model",true).cuts,0);
+assert.throws(()=>M.planCuts({...doc,layers:[{name:"0",locked:true}]},[arc],"Model"),/锁定/);
+const splitDoc=plan.apply();assert.equal(doc.entities.length,3);
+const out=DX.parse(DX.write(splitDoc));
+assert.equal(out.entities.filter(e=>e.type==="arc").length,3);
+close(out.entities.filter(e=>e.type==="arc").reduce((v,e)=>v+span(e),0),pi);
+const kinds=["horizontal","vertical","aligned","coordinate","radius","diameter","angle","arc"];
+for(const [i,kind] of kinds.entries()) {
+  const r=dim(kind,[i<4?seg:arc]);
+  doc.entities.push(...r.parts.map((e,j)=>({...e,id:`m-${i}-${j}`})));
+  doc.layers.push({name:r.parts[0].layer,visible:true,locked:false,color:"#2054ed"});
+}
+const groups=M.groups(doc,"Model");assert.equal(groups.length,8);
+const old=M.updateGroups(doc,"Model",new Set([groups[0].id,groups[1].id]),{hidden:true});
+assert.ok(doc.entities.every(e=>!e.hidden));
+const rebuilt=DX.parse(DX.write(old)), again=M.groups(rebuilt,"Model");
+assert.equal(again.length,8);assert.equal(again.filter(g=>g.items.every(e=>e.hidden)).length,2);
+const reveal=M.updateGroups(rebuilt,"Model",new Set(again.map(g=>g.id)),{hidden:false,color:"#cc2244",height:3});
+assert.equal(M.textHits(reveal,"x=1","Model").length,1);
+assert.equal(M.textHits(reveal,"R5.00","Model").length,1);
+assert.equal(M.textHits(reveal,"R5.00","Paper").length,0);
+assert.equal(M.textHits(rebuilt,"3.00","Model").length,0);
+assert.ok(reveal.entities.filter(e=>e.type==="text").every(e=>e.height===3&&e.color==="#cc2244"));
+console.log("PASS: 8 dimension kinds, 3 cap styles, 2 supplementary angles, arc/line/circle/polyline splits, hidden group DXF roundtrip and text hits");

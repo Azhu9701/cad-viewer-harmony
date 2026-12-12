@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.kc-panel { color:var(--text); background:var(--panel); overflow-wrap:anywhere; }
+.kc-panel :is(h3,p,section) { margin:10px 0; }
+.kc-panel h3 { font-size:1.02em; font-weight:650; }
+.kc-panel .kc-notice { padding:10px 20px; font-size:.9em; line-height:1.55; color:var(--text); background:var(--selected); }
+.kc-panel .kc-notice:empty, .kc-panel [hidden] { display:none; }
+.kc-panel .kc-notice.kc-bad { border-inline-start:4px solid var(--error,#c4443d); }
+.kc-panel .kc-item { padding:14px 0; border-bottom:1px solid var(--line); line-height:1.48; min-width:0; }
+.kc-panel .kc-item:last-child { border-bottom:0; }
+.kc-panel .kc-archive { padding:12px 14px; border-inline-start:4px solid var(--accent,var(--primary,#2054ed)); border-radius:10px; background:var(--selected); }
+.kc-panel .kc-archive strong { display:block; font-weight:600; font-size:.96em; }
+.kc-panel .kc-archive p { margin:6px 0 0; color:var(--text); }
+.kc-panel .kc-item > strong { font-weight:600; }
+.kc-panel .kc-hero { padding:16px; border-radius:16px; border:1px solid var(--line); background:var(--selected); }
+.kc-panel .kc-hero p { color:var(--text); }
+.kc-panel .kc-text, .kc-panel .kc-item p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.kc-panel .kc-check { display:flex; min-height:44px; gap:12px; align-items:center; color:var(--text); margin:0; }
+.kc-panel .kc-check input[type="checkbox"] { width:22px; height:22px; min-height:22px; margin:0; flex:none; accent-color:var(--primary,#2054ed); }
+.kc-panel :is(input,textarea,select):focus-visible { outline:2px solid var(--accent,var(--primary,#2054ed)); outline-offset:1px; }
+.kc-panel textarea { resize:vertical; min-height:78px; }
+.kc-panel button { touch-action:manipulation; overflow-wrap:anywhere; }
+.kc-panel button.kt-solid { background:var(--primary,#2054ed); border-color:var(--primary-edge,var(--primary,#2054ed)); color:var(--on-primary,#fff); }
+.kc-panel .kc-item > button + button { margin-inline-start:6px; }
+.kc-panel .kt-body[aria-busy="true"] { cursor:progress; }
+.kc-panel .kt-body[aria-busy="true"]::after { display:block; content:"处理中…"; padding:10px 0; color:var(--muted); font-size:.92em; }
+.kc-panel .kt-body[aria-busy="true"] button { opacity:.66; pointer-events:none; }
+.kc-panel .kt-body { min-width:0; scroll-padding-block:12px; }
+@media (max-width:420px) {
+  .kc-panel .kt-bar > button { flex:1 1 auto; min-height:46px; padding-inline:9px; }
+  .kc-panel .kt-body > .kt-solid { width:100%; }
+  .kc-panel .kc-notice { padding-inline:16px; }
+}
+@media (min-width:760px) and (min-height:540px) {
+  .kc-panel[open] { width:min(76vw,700px); }
+  .kc-panel .kt-body { padding:18px 24px 26px; }
+}

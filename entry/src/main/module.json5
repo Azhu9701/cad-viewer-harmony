@@ -8,6 +8,12 @@
     "installationFree": false,
     "pages": "$profile:main_pages",
     "requestPermissions": [
+      { "name": "ohos.permission.PRINT" },
+      {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:studio_audio_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
       {
         "name": "ohos.permission.INTERNET"
       },

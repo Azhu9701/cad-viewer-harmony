@@ -1,5 +1,6 @@
 {
   "string": [
-    { "name": "app_name", "value": "看图" }
+    { "name": "app_name", "value": "看图" },
+    { "name": "studio_audio_reason", "value": "用于在你点击现场录音时录制图纸语音批注" }
   ]
 }

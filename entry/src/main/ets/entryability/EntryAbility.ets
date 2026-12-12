@@ -32,8 +32,8 @@ export default class EntryAbility extends UIAbility {
     const mainWindow = this.mainWindow;
     if (!mainWindow) return;
     const dark = config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-    const background = dark ? '#101415' : '#F8FAF9';
-    const foreground = dark ? '#EEF3F1' : '#172422';
+    const background = dark ? '#101622' : '#F5F8FF';
+    const foreground = dark ? '#F2F6FF' : '#14203A';
     try {
       mainWindow.setWindowBackgroundColor(background);
       mainWindow.setWindowSystemBarProperties({

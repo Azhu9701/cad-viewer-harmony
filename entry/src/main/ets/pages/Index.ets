@@ -9,6 +9,7 @@ import { util } from '@kit.ArkTS';
 import { image } from '@kit.ImageKit';
 import { pdfService } from '@kit.PDFKit';
 import { LocalProject } from './LocalProject';
+import { StudioFiles } from './StudioFiles';
 import { AimanApi } from './AimanApi';
 import { bundleManager, common } from '@kit.AbilityKit';
 import { handleAboutAction } from './About';
@@ -74,6 +75,7 @@ struct Index {
 
   private onCailemeRevision(): void { this.updateCailemeStatus(); }
   private localProject: LocalProject = new LocalProject();
+  private studio: StudioFiles = new StudioFiles();
 
   private aboutPageVisible: boolean = false;
   private aboutBusy: boolean = false;
@@ -81,6 +83,10 @@ struct Index {
   private robotApi: AimanApi = new AimanApi();
 
   onBackPress(): boolean {
+    if (this.studio.visible) {
+      this.runJs('window.KantuStudio?.back()');
+      return true;
+    }
     if (this.aboutPageVisible) {
       this.runJs('window.KantuAbout.back()');
       return true;
@@ -91,6 +97,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.studio.release();
     this.robotApi.cancelAll();
   }
 
@@ -724,11 +731,20 @@ struct Index {
     }
   }
 
+  private studioInput(path: string, name: string): void {
+    this.studio.remember(path, name);
+    this.runJs(`window.KantuFiles.selected(${JSON.stringify(name)})` +
+      `;window.KantuFiles.readCurrent().then(file => KantuStudio.openFile(file)).catch(err => KantuUI.report(err))`);
+  }
+
   private async openLocalCad(id: number): Promise<void> {
     try {
       const path = this.localProject.path(id);
       const name = path.substring(path.lastIndexOf('/') + 1);
       const extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase();
+      if (['obj','glb','igs','iges','brep','kantureview'].includes(extension)) {
+        this.studioInput(path, name); return;
+      }
       const started = Date.now();
       if (extension === 'sldprt') {
         this.showRobotoPart(path, name);
@@ -740,6 +756,8 @@ struct Index {
           `.then(() => RobotoRepo.ready(${JSON.stringify(report)}, ${id})).catch(error => showStatus(error.message))`);
       } else if (extension === 'dxf' || extension === 'dwg') {
         await convertToLines(path, getContext(this).filesDir + '/drawing.cvm5', extension);
+        this.studio.remember(path, name);
+        this.runJs(`window.KantuFiles?.selected(${JSON.stringify(name)})`);
         this.runJs(`openLines(${JSON.stringify(LOCAL_HOST + '/drawing.cvm5')}, ${JSON.stringify(name)})` +
           `.catch(error => showStatus(error.message))`);
       }
@@ -1002,7 +1020,7 @@ struct Index {
       const uris = await documentPicker.select({
         // Assemblies need their part files, so several files can be selected.
         maxSelectNumber: 64,
-        fileSuffixFilters: ['.sldprt', '.sldasm', '.step', '.stp', '.stl', '.dxf', '.dwg', ...IMAGE_SUFFIXES],
+        fileSuffixFilters: ['.sldprt', '.sldasm', '.step', '.stp', '.stl', '.dxf', '.dwg', '.iges', '.igs', '.brep', '.obj', '.glb', '.kantureview', ...IMAGE_SUFFIXES],
         defaultFilePathUri: '',
         selectMode: picker.DocumentSelectMode.FILE
       });
@@ -1035,9 +1053,14 @@ struct Index {
       fileIo.closeSync(inputFile);
       fileIo.closeSync(outputFile);
 
+      if (['.obj','.glb','.iges','.igs','.brep','.kantureview'].includes(suffix)) {
+        this.studioInput(sandboxInput, name); return;
+      }
       if (lower.endsWith('.dxf') || lower.endsWith('.dwg')) {
         const format = lower.endsWith('.dxf') ? 'dxf' : 'dwg';
         await convertToLines(sandboxInput, getContext(this).filesDir + '/drawing.cvm5', format);
+        this.studio.remember(sandboxInput, name);
+        this.runJs(`window.KantuFiles?.selected(${JSON.stringify(name)})`);
         const url = JSON.stringify(LOCAL_HOST + '/drawing.cvm5');
         this.runJs(`openLines(${url}, ${JSON.stringify(name)}).catch(error => showStatus(error.message))`);
         return;
@@ -1165,6 +1188,16 @@ struct Index {
         .backgroundColor(Color.Transparent)
         .javaScriptProxy({
           object: {
+            studioVisible: (active: boolean): void => { this.studio.visible = active; },
+            studioChunk: (id: number, action: string, value: string): string => {
+              return this.studio.chunk(getContext(this) as common.UIAbilityContext, id, action, value);
+            },
+            studioRequest: (id: number, action: string, value: string): void => {
+              this.studio.request(getContext(this) as common.UIAbilityContext, id, action, value,
+                (key: number, file: string, bytes: number, error: string): void => {
+                  this.runJs(`window.KantuFiles?.receive(${key},${JSON.stringify(file)},${bytes},${JSON.stringify(error)})`);
+                });
+            },
             aboutVisible: (visible: boolean): string => this.setAboutVisible(visible),
             aboutAction: (id: number, action: string) => { this.aboutAction(id, action); },
             robotLibraryVisible: (visible: boolean) => { this.setRobotLibraryVisible(visible); },
@@ -1218,13 +1251,24 @@ struct Index {
             renderLocalSwDrawing: (id: number, request: number) => { this.renderRobotoSwDrawing('', request, id); }
           },
           name: 'Harmony',
-          methodList: ['aboutVisible', 'aboutAction', 'robotLibraryVisible', 'robotRead', 'robotCancel', 'robotOpenLink',
+          methodList: ['studioVisible', 'studioChunk', 'studioRequest', 'aboutVisible', 'aboutAction', 'robotLibraryVisible', 'robotRead', 'robotCancel', 'robotOpenLink',
             'pickFile', 'openLinkedSample', 'renderLinkedDrawing', 'openRobotoArm', 'renderRobotoDrawing',
             'renderRobotoPdf', 'renderRobotoSwDrawing', 'saveRobotoOriginal', 'openRobotoPart', 'openRobotoAssembly', 'openRobotoZipPart',
             'switchLocalProject', 'exportCad',
             'restoreLocalProject', 'importLocalProject', 'saveLocalOriginal', 'openLocalCad', 'renderLocalPdf', 'renderLocalSwDrawing', 'pickPreviewPlugin', 'pickPreviewSample',
             'loginCaileme', 'manageCaileme', 'cailemeStatus', 'generatePreviewPlugin', 'saveGeneratedPlugin', 'generatePartDrawing', 'decodeHeif', 'reviewRead', 'reviewConfirm', 'reviewImportKnowledge', 'engineeringAsk', 'engineeringSearch', 'engineeringConfirm', 'engineeringRetry', 'engineeringCopy', 'engineeringOpen'],
           controller: this.controller
+        })
+        .onPermissionRequest((event) => {
+          this.studio.audioPrompt(getContext(this) as common.UIAbilityContext, event.request);
+        })
+        .onLoadIntercept((event) => {
+          const request = event.data;
+          if (!request.isMainFrame()) return false;
+          // Keep the native file bridge in the bundled viewer. Network transfers use fetch.
+          const url = request.getRequestUrl().split('#')[0].split('?')[0];
+          return !((url.startsWith('resource://') || url.startsWith('file://')) &&
+            url.endsWith('/viewer/index.html'));
         })
         .onInterceptRequest((event) => {
           if (event.request.getRequestUrl().startsWith(LOCAL_HOST + '/')) {

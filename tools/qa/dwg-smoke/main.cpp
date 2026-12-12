@@ -92,6 +92,14 @@ void Run() {
   if (!drawing::DwgToCvm5("geometry.dwg", "geometry.cvm5", error)) throw std::runtime_error(error);
   const auto cvm = Read("geometry.cvm5");
   CheckGeometry(cvm);
+  Check(drawing::DwgToDxf("geometry.dwg", "copy.dxf", error), error);
+  const auto dxf = Read("copy.dxf");
+  Check(dxf.find("ENTITIES") != std::string::npos && dxf.find("LINE") != std::string::npos,
+        "DXF missing original entities");
+  Check(!drawing::DwgToDxf("geometry.dwg", "copy.dxf", error), "Overwrote DXF");
+  Check(!drawing::DwgToDxf("geometry.dwg", "geometry.dwg", error), "Replaced source");
+  Check(Read("copy.dxf") == dxf && Read("geometry.dwg") == dwg, "Source or copy changed");
+  std::cout << "Editable DXF exported, original and existing copy preserved" << std::endl;
 
   std::ofstream("bad.dwg", std::ios::binary) << "invalid DWG";
   Check(Read("bad.dwg") == "invalid DWG", "Cannot create malformed file");
@@ -104,7 +112,7 @@ void Run() {
   Check(Read("geometry.dwg") == dwg, "Source changed");
   for (const auto& entry : fs::directory_iterator(".")) {
     const auto name = entry.path().filename();
-    Check(name == "geometry.dwg" || name == "geometry.cvm5" || name == "bad.dwg",
+    Check(name == "geometry.dwg" || name == "geometry.cvm5" || name == "bad.dwg" || name == "copy.dxf",
           "Unexpected conversion residue: " + name.string());
   }
   std::cout << "Invalid DWG rejected, source and destination preserved, no residual DXF" << std::endl;

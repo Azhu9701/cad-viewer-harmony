@@ -1,0 +1,11 @@
+# 相对路径以本配置文件所在目录为起点。只监听 127.0.0.1。
+database = "data/kantu.sqlite3"
+port = 8765
+max_file_mib = 100
+session_hours = 168
+max_share_hours = 720
+
+# 同源网页无需开启 CORS。仅在确需跨域时配置完整来源，不带路径和末尾斜线。
+# 例 allow_origins = ["https://cad.example.org"]
+# 若确需允许本地 ArkWeb 返回的 null 来源，了解风险后改成 ["null"]。
+allow_origins = []

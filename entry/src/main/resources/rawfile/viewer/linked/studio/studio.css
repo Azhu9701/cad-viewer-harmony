@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#kt-launch { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:8px 0 18px; gap:10px; }
+#kt-launch button { font:inherit; font-size:var(--ui-text,15px); padding:13px 3px 11px; display:flex; align-items:center; justify-content:center; gap:9px; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:14px; }
+#kt-launch svg { width:26px; height:26px; color:var(--accent); fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#kt-launch strong { font-weight:550; }
+#kt-launch button:active, .kt-sheet button:not(:disabled):active { background:var(--selected); }
+@media (max-width:600px) { #kt-launch { gap:7px; } #kt-launch button { flex-direction:column; gap:6px; font-size:var(--ui-small,14px); } }
+.kt-sheet { box-sizing:border-box; margin:auto; width:min(calc(100% - 28px),620px); max-width:none; max-height:calc(100dvh - var(--safe-top,0px) - var(--safe-bottom,0px) - 32px); padding:0; border:1px solid var(--line); border-radius:21px; color:var(--text); background:var(--panel); box-shadow:0 16px 72px #04123138; font-size:var(--ui-text,16px); overscroll-behavior:contain; }
+.kt-sheet::backdrop { background:#08152d73; }
+.kt-sheet[open] { display:flex; flex-direction:column; }
+.kt-sheet > header { position:sticky; top:0; z-index:2; display:flex; gap:9px; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); background:var(--panel); padding:9px 14px 9px 21px; }
+.kt-sheet > header h2 { margin:0; font-size:1.17em; line-height:1.35; overflow-wrap:anywhere; }
+.kt-sheet > header button { flex:none; min-width:56px; color:var(--accent); border:none; background:transparent; }
+.kt-sheet .kt-body { overflow:auto; padding:12px 20px 20px; min-height:0; overscroll-behavior:contain; }
+.kt-sheet :is(button,input,select,textarea) { box-sizing:border-box; min-height:44px; border:1px solid var(--control-line,var(--line)); border-radius:11px; background:var(--panel); color:var(--text); padding:8px 12px; font:inherit; max-width:100%; }
+.kt-sheet input:not([type=checkbox]):not([type=radio]), .kt-sheet textarea, .kt-sheet select { width:100%; }
+.kt-sheet button { cursor:pointer; line-height:1.3; }
+.kt-sheet button:disabled { opacity:.55; cursor:default; }
+.kt-sheet button.kt-solid { background:var(--primary); border-color:var(--primary-edge); color:var(--on-primary); }
+.kt-sheet .kt-row { width:100%; display:flex; gap:14px; justify-content:space-between; align-items:center; text-align:start; background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:14px 1px; }
+.kt-sheet .kt-row span { display:block; overflow-wrap:anywhere; }
+.kt-sheet .kt-row:last-child { border-bottom:0; }
+.kt-sheet .kt-row::after { content:"›"; color:var(--accent); font-size:1.35em; }
+.kt-sheet .kt-row strong { display:block; font-weight:560; font-size:1em; }
+.kt-sheet .kt-row small,.kt-sheet p,.kt-sheet label,.kt-sheet summary { color:var(--muted); font-size:.89em; line-height:1.55; overflow-wrap:anywhere; }
+.kt-sheet .kt-row small { display:block; margin-top:4px; }
+.kt-sheet .kt-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0; }
+.kt-sheet label { display:block; margin:10px 0; }
+.kt-sheet label :is(input,select,textarea) { color:var(--text); font-size:16px; margin-top:4px; }
+.kt-sheet .kt-scroll { overflow:auto; max-height:40vh; }
+.kt-sheet table { width:100%; font-size:.91em; border-collapse:collapse; }
+.kt-sheet td,.kt-sheet th { text-align:start; padding:8px 6px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.kt-sheet a { color:var(--accent); overflow-wrap:anywhere; }
+.kt-sheet .kt-error { color:var(--error); }
+#kt-feedback { position:fixed; z-index:20000; max-width: min(82%,560px); padding:11px 17px; left:50%; bottom:calc(26px + var(--safe-bottom,0px)); transform:translateX(-50%); border-radius:14px; box-shadow:0 6px 26px #030e2855; color:white; background:#132746; font-size:15px; line-height:1.5; pointer-events:none; overflow-wrap:anywhere; }
+@media (max-width:600px) { .kt-sheet { width:100%; margin:auto auto 0; border-radius:20px 20px 0 0; max-height:calc(100dvh - var(--safe-top,0px) - 16px); padding-bottom:var(--safe-bottom,0px); } .kt-sheet .kt-body { padding:9px 17px 17px; } }

@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#kml {
+  --kml-blue:var(--primary,#2054ed); --kml-fg:var(--text,#15233c); --kml-muted:var(--muted,#53627b);
+  --kml-surface:var(--panel,#fff); --kml-rule:var(--line,#dae0eb); --kml-base:var(--bg,#f4f6fb);
+  position:fixed; inset:0; z-index:4000; display:flex; flex-direction:column; color:var(--kml-fg);
+  background:var(--kml-base); font:14px/1.5 -apple-system,BlinkMacSystemFont,"HarmonyOS Sans",sans-serif;
+  font-variant-numeric:tabular-nums; overflow:hidden; isolation:isolate; overscroll-behavior:none;
+}
+#kml * { box-sizing:border-box; min-width:0 }
+#kml [hidden] { display:none!important }
+#kml :is(button,select,input) { appearance:auto; font:inherit; color:var(--kml-fg); background:var(--kml-base); border:1px solid var(--kml-rule); border-radius:10px; min-height:42px; padding:7px 11px; max-width:100%; margin:0; accent-color:var(--kml-blue) }
+#kml button { appearance:none; cursor:pointer; white-space:normal; overflow-wrap:anywhere; touch-action:manipulation }
+#kml button:active { transform:translateY(1px) }
+#kml :focus-visible { outline:2px solid var(--accent,#5384ff); outline-offset:-2px }
+#kml button:disabled { opacity:.48; cursor:default }
+#kml button.kml-hot { color:var(--on-primary,#fff); background:var(--kml-blue); border-color:transparent; font-weight:600 }
+#kml .kml-head { display:flex; align-items:center; flex:none; gap:8px; padding:calc(var(--safe-top,0px) + 6px) 12px 6px; border-bottom:1px solid var(--kml-rule); background:var(--kml-surface) }
+#kml .kml-head b { flex:none; font-size:16px }
+#kml .kml-head span { flex:1; overflow:hidden; text-overflow:ellipsis; color:var(--kml-muted); white-space:nowrap; font-size:13px }
+#kml .kml-head button { flex:none; padding:5px 10px }
+#kml .kml-main { flex:1; min-height:0; display:flex; flex-direction:column }
+#kml .kml-ports { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); background:#142139; gap:2px }
+#kml .kml-ports.kml-multi { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)) }
+#kml .kml-port { display:none; position:relative; border:0; border-radius:0; min-height:0; padding:0; overflow:hidden }
+#kml .kml-multi .kml-port { display:block }
+#kml .kml-port span, #kml .kml-status { position:absolute; z-index:3; left:9px; top:9px; max-width:calc(100% - 18px); padding:5px 9px; color:#fff; background:#11203cca; border-radius:7px; font-size:12px; line-height:1.45; pointer-events:none; overflow-wrap:anywhere }
+#kml .kml-status:empty { display:none }
+#kml .kml-multi .kml-status { top:4px; left:4px; max-width:calc(100% - 8px); font-size:11px; padding:3px 5px }
+#kml .kml-stage { min-height:0; position:relative; overflow:hidden; background:var(--model-bg,#182031); touch-action:none }
+#kml .kml-stage #view, #kml .kml-stage canvas, #kml .kml-port canvas { position:absolute; inset:0; display:block; margin:0; width:100%; height:100%; touch-action:none }
+#kml .kml-stage #view .arm-note { display:none!important }
+#kml .kml-ink { z-index:2; pointer-events:none }
+#kml .kml-ink.kml-drawing { pointer-events:auto; cursor:crosshair }
+#kml .kml-panel { display:flex; flex-direction:column; flex:0 0 47%; min-height:0; overflow:hidden; background:var(--kml-surface); border-top:1px solid var(--kml-rule) }
+#kml nav { flex:none; display:flex; align-items:center; gap:3px; overflow-x:auto; padding:5px 10px; border-bottom:1px solid var(--kml-rule); overscroll-behavior-x:contain; scrollbar-width:thin }
+#kml nav button { flex:none; padding:6px 12px; border-color:transparent; background:transparent; font-weight:500 }
+#kml nav button[aria-pressed=true] { color:var(--on-primary,#fff); background:var(--kml-blue); font-weight:600 }
+#kml .kml-scroll { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:12px 14px calc(16px + var(--safe-bottom,0px)) }
+#kml .kml-body { display:flex; flex-direction:column; gap:10px; align-items:stretch }
+#kml .kml-scope { margin-bottom:10px }
+#kml .kml-row { display:flex; align-items:center; gap:10px; font-size:13px; white-space:nowrap }
+#kml .kml-row :is(input,select) { flex:1; width:0; font-size:14px }
+#kml .kml-row output { font-size:12px; max-width:42%; white-space:normal; overflow-wrap:anywhere }
+#kml .kml-row input[type=range] { border:none; background:none; padding:0 }
+#kml .kml-actions { display:flex; align-items:stretch; gap:7px; flex-wrap:wrap }
+#kml .kml-actions button { flex:1 0 auto; min-width:min(100%,48px) }
+#kml .kml-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; overflow:hidden; border-radius:12px; background:var(--kml-rule); border:1px solid var(--kml-rule) }
+#kml .kml-metrics div { padding:9px 11px; background:var(--kml-base); color:var(--kml-muted); font-size:12px }
+#kml .kml-metrics b { display:block; color:var(--kml-fg); font-size:16px; overflow-wrap:anywhere }
+#kml dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 9px; margin:0 }
+#kml dt { color:var(--kml-muted); font-size:13px }
+#kml dd { margin:0; text-align:right; overflow-wrap:anywhere }
+#kml p, #kml small { display:block; margin:0; color:var(--kml-muted); font-size:13px; overflow-wrap:anywhere }
+#kml .kml-warn, #kml .kml-result { padding:9px 10px; background:var(--selected,var(--kml-base)); border-inline-start:3px solid var(--accent,#2054ed); border-radius:6px; color:var(--kml-fg); font-size:14px }
+#kml .kml-warn { border-color:#ee973b }
+#kml .kml-cut-result { display:grid; gap:10px }
+#kml details { border-top:1px solid var(--kml-rule) }
+#kml details p { padding:5px 0 }
+#kml summary { padding:11px 2px; min-height:44px; font-weight:600; cursor:pointer }
+#kml .kml-tree { border-left:2px solid var(--kml-rule); padding-left:10px; overflow-wrap:anywhere }
+#kml .kml-tree>div, #kml .kml-item { display:flex; gap:8px; align-items:center; margin:5px 0 }
+#kml .kml-tree button:first-child, #kml .kml-item span { flex:1; text-align:left; overflow-wrap:anywhere }
+#kml .kml-item img { width:54px; height:54px; object-fit:contain; border-radius:7px }
+#kml .kml-camera { position:absolute; z-index:12; inset:0; min-height:0; display:grid; grid-template-rows:minmax(0,1fr) auto auto; align-items:center; gap:12px; color:#fff; background:#09111e; padding:calc(12px + var(--safe-top,0px)) 16px calc(16px + var(--safe-bottom,0px)) }
+#kml .kml-camera video { display:block; object-fit:contain; width:100%; height:100%; min-height:0 }
+#kml .kml-camera p { color:#fff; text-align:center; font-size:14px }
+#kml .kml-camera .kml-actions { width:min(100%,440px); justify-self:center; gap:12px }
+#kml .kml-camera button { min-height:48px }
+#kml .kml-confirm { position:absolute; inset:0; z-index:10; background:#121c3373; display:grid; place-items:center; padding:16px }
+#kml .kml-confirm>div { display:grid; gap:14px; background:var(--kml-surface); border-radius:18px; padding:20px; width:min(100%,370px) }
+#kml .kml-config, #kml .kml-pmi { display:grid; gap:9px; overflow-wrap:anywhere }
+#kml .kml-pmi { padding:12px; border:1px solid var(--kml-rule); border-radius:12px; background:var(--kml-base) }
+#kml .kml-pmi small { font-size:12px }
+#kml .kml-pmi details { border-top:0 }
+#kml .kml-pmi summary { padding:8px 0; min-height:38px; font-weight:500; color:var(--accent,var(--kml-blue)) }
+#kml .kml-xr { position:fixed; inset:0; z-index:11; pointer-events:none; background:transparent; display:flex; flex-direction:column; justify-content:flex-end; align-items:center }
+#kml .kml-xr>div { display:grid; gap:6px; width:min(100%,430px); padding:10px 10px calc(10px + var(--safe-bottom,0px)); background:var(--kml-surface); color:var(--kml-fg); border-radius:16px 16px 0 0; pointer-events:auto }
+#kml .kml-xr button { padding:6px 8px; font-size:13px }
+#kml .kml-xr .kml-actions { gap:4px }
+#kml .kml-xr .kml-xr-notice { min-width:0; flex:3; align-self:center; padding-inline:6px; font-size:12px; overflow-wrap:anywhere }
+#kml .kml-xr>div { max-height:100%; overflow:auto; overscroll-behavior:contain }
+@media (min-width:720px), (min-width:530px) and (orientation:landscape) {
+  #kml .kml-main { flex-direction:row }
+  #kml .kml-panel { flex:0 0 clamp(280px,41%,430px); border-top:0; border-left:1px solid var(--kml-rule) }
+  #kml nav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)) }
+  #kml nav button { padding:4px 3px }
+}
+@media (max-height:500px) {
+  #kml nav { display:flex }
+  #kml nav button { padding:5px 10px }
+  #kml .kml-scroll { padding:8px 10px calc(8px + var(--safe-bottom,0px)) }
+}

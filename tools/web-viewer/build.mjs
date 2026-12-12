@@ -32,3 +32,19 @@ if (args[0] === "--check") {
   await writeFile(file, bytes);
   console.log("Built viewer.js");
 }
+
+// Self-contained STL/OBJ/GLB import and portable viewer. Its body is reused in offline HTML.
+const kit = await build({
+  absWorkingDir: fileURLToPath(new URL(".", import.meta.url)),
+  entryPoints: ["mesh-kit.js"], bundle:true, write:false, format:"iife",
+  platform:"browser", minify:true, target:"es2021", legalComments:"inline",
+});
+const license = await readFile(new URL("node_modules/three/LICENSE", import.meta.url),"utf8");
+const kitFile = new URL("linked/studio/mesh-kit.js",dir);
+const payload = "window.kantuMeshStart = function(){\n/*! Three.js and example loaders\n" + license + "*/\n" + kit.outputFiles[0].text + "\n};\nwindow.kantuMeshStart();\n";
+if(args[0] === "--check"){
+  if(await readFile(kitFile,"utf8")!==payload) throw Error("mesh-kit.js differs from the source");
+}else{
+  await mkdir(new URL("linked/studio/",dir),{recursive:true});
+  await writeFile(kitFile,payload);
+}

@@ -294,7 +294,7 @@ struct DrawingConversion {
   std::string input;
   std::string output;
   std::string error;
-  bool isDwg = false;
+  decltype(&drawing::DwgToDxf) convert = nullptr;
   bool ok = false;
   napi_deferred deferred = nullptr;
   napi_async_work work = nullptr;
@@ -303,8 +303,7 @@ struct DrawingConversion {
 static void ExecuteDrawingConversion(napi_env, void* data) {
   auto& conversion = *static_cast<DrawingConversion*>(data);
   try {
-    const auto convert = conversion.isDwg ? drawing::DwgToCvm5 : drawing::DxfToCvm5;
-    conversion.ok = convert(conversion.input, conversion.output, conversion.error);
+    conversion.ok = conversion.convert(conversion.input, conversion.output, conversion.error);
   } catch (const std::exception& exception) {
     conversion.error = exception.what();
   }
@@ -332,15 +331,19 @@ static napi_value ConvertToLines(napi_env env, napi_callback_info info) {
   std::string input, output, format;
   if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc != 3 ||
       !ReadDrawingArgument(env, args[0], input) || !ReadDrawingArgument(env, args[1], output) ||
-      !ReadDrawingArgument(env, args[2], format) || (format != "dxf" && format != "dwg")) {
-    napi_throw_type_error(env, nullptr, "expected input path, output path and dxf or dwg");
+      !ReadDrawingArgument(env, args[2], format) ||
+      (format != "dxf" && format != "dwg" && format != "dwg-dxf" && format != "dxf-dwg")) {
+    napi_throw_type_error(env, nullptr, "expected input path, output path and dxf, dwg, dwg-dxf or dxf-dwg");
     return nullptr;
   }
 
   auto conversion = std::make_unique<DrawingConversion>();
   conversion->input = std::move(input);
   conversion->output = std::move(output);
-  conversion->isDwg = format == "dwg";
+  if (format == "dxf-dwg") conversion->convert = drawing::DxfToDwg;
+  else if (format == "dwg-dxf") conversion->convert = drawing::DwgToDxf;
+  else if (format == "dwg") conversion->convert = drawing::DwgToCvm5;
+  else conversion->convert = drawing::DxfToCvm5;
   napi_value promise = nullptr;
   napi_value name = nullptr;
   if (napi_create_promise(env, &conversion->deferred, &promise) != napi_ok ||

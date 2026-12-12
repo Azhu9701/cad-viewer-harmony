@@ -49,7 +49,7 @@
     font-size: 15px;
   }
   .chip strong { font-weight: 600; }
-  .chip.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .chip.primary { background: var(--primary); border-color: var(--primary-edge); color: var(--on-primary); }
   #stage { flex: 1 1 auto; position: relative; min-height: 0; display: flex; flex-direction: column; }
   #hint {
     position: absolute; left: 0; right: 0; top: 8px;
@@ -106,11 +106,20 @@
 <link rel="stylesheet" href="linked/review/review.css">
 <link rel="stylesheet" href="linked/robot-library.css">
 <link rel="stylesheet" href="linked/about/about.css">
+<link rel="stylesheet" href="linked/studio/studio.css">
+<link rel="stylesheet" href="linked/studio/drawing.css">
+<link rel="stylesheet" href="linked/studio/model-lab.css">
+<link rel="stylesheet" href="linked/studio/cloud.css">
+<link rel="stylesheet" href="linked/studio/markup.css">
+<link rel="stylesheet" href="linked/studio/compare.css">
+<link rel="stylesheet" href="linked/studio/plot.css">
+<link rel="stylesheet" href="linked/studio/dimensions.css">
+<link rel="stylesheet" href="linked/studio/tour.css">
 </head>
 <body class="kantu-home">
   <div id="appbar">
     <button type="button" id="workspace-home" aria-label="返回文件">‹ 文件</button>
-    <div id="mark" aria-hidden="true"></div>
+    <img id="mark" src="linked/about/kantu.png" alt="" width="26" height="26">
     <div id="apptitle">看图</div>
     <div id="appver"></div>
 
@@ -193,6 +202,12 @@
   <main id="file-home">
     <h1>文件</h1>
     <p>打开原件，查看关联的模型、图纸与清单。</p>
+    <nav id="kt-launch" aria-label="图纸工具">
+      <button type="button" data-kt="drawing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v5M14 3v5h5M5 3v18h5M12 21l1-4 6-6 3 3-6 6-4 1Z"/></svg><strong>绘图</strong></button>
+      <button type="button" data-kt="convert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4M21 17H4l4 4M3 12H9M15 12h6"/></svg><strong>转换</strong></button>
+      <button type="button" data-kt="share"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3"/><path d="M2 19v-2a5 5 0 0 1 10 0v2M16 5a3 3 0 0 1 0 6M16 13a5 5 0 0 1 5 5v1"/></svg><strong>协作</strong></button>
+      <button type="button" data-kt="tools"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M17.5 14v7M14 17.5h7"/></svg><strong>工具</strong></button>
+    </nav>
     <h2>继续查看</h2>
     <button type="button" id="home-arm">
       <img src="linked/arm-cover.png" alt="">
@@ -210,6 +225,7 @@
     <button type="button" class="home-source" data-open="preview-plugin-manager"><span><strong>预览插件</strong></span><span aria-hidden="true">›</span></button>
   </main>
   <div id="toolbar">
+    <button class="chip" type="button" data-kt="tools">工具</button>
     <button class="chip primary" type="button" id="open"><strong>打开文件</strong></button>
     <button class="chip" type="button" id="local-project-open">本地工程</button>
     <button class="chip" type="button" id="preview-plugin-manager">预览插件</button>
@@ -243,7 +259,7 @@
     <header id="arm-model-head" hidden><strong>整机装配</strong><small id="arm-count"></small><button type="button" class="chip" id="cad-isolate" hidden>隔离</button><button class="chip" id="cad-unhide" type="button" hidden>显示全部</button><button class="chip" type="button" data-measure>特征量测</button><button class="chip" type="button" data-views>视点</button></header>
     <div id="view"></div>
     <button class="chip" id="workspace-part" type="button" hidden>右臂支座 · 关联资料</button>
-    <img id="poster" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#14171c;display:none;" />
+    <img id="poster" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--model-bg);display:none;" />
     <div id="hint">选一个文件开始；文件不会离开手机。</div>
     <div id="overlay">
       <div class="spinner"></div>
@@ -417,5 +433,22 @@
 <script src="assets/review/openui.bundle.js"></script>
 <script src="linked/review/pi.bundle.js"></script>
 <script src="linked/review/review.js"></script>
+<script src="linked/studio/files.js"></script>
+<script src="linked/studio/studio.js"></script>
+<script src="linked/studio/dxf.js"></script>
+<script src="linked/studio/drawing.js"></script>
+<script src="linked/studio/pmi.js"></script>
+<script src="linked/studio/model-lab.js"></script>
+<script src="linked/studio/data.js"></script>
+<script src="linked/studio/layout.js"></script>
+<script src="linked/studio/exchange.js"></script>
+<script src="linked/studio/cloud.js"></script>
+<script src="linked/studio/markup.js"></script>
+<script src="linked/studio/compare.js"></script>
+<script src="linked/studio/plot.js"></script>
+<script src="linked/studio/dimensions.js"></script>
+<script src="linked/studio/cad-import.js"></script>
+<script src="linked/studio/hatch.js"></script>
+<script src="linked/studio/tour.js"></script>
 </body>
 </html>

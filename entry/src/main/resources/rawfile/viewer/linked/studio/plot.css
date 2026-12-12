@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.kp-sheet .kt-body { overflow-wrap:anywhere; }
+.kp-sheet .kp-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:12px 0; }
+.kp-sheet .kp-grid label, .kp-sheet .kp-controls label { display:flex;flex-direction:column;gap:5px;min-width:0;margin:0;color:var(--muted);font-size:.89em; }
+.kp-sheet .kp-grid :is(input,select), .kp-sheet .kp-controls select { align-self:stretch;min-width:0;font-size:16px;min-height:44px; }
+.kp-sheet .kp-hint { margin:8px 0;color:var(--muted);font-size:.9em;line-height:1.55; }
+.kp-sheet .kp-hint:empty { display:none; }
+.kp-sheet .kp-warn { color:var(--text);border-inline-start:3px solid var(--accent);padding-inline-start:8px; }
+.kp-sheet .kp-preview { background:var(--bg);border-radius:12px;padding:10px;border:1px solid var(--line);display:grid;justify-items:center; }
+.kp-sheet .kp-preview canvas { width:auto;max-width:100%;max-height:min(31dvh,320px);height:auto;box-shadow:0 1px 7px #182b5122; }
+.kp-sheet .kp-preview canvas[hidden] { display:none; }
+.kp-sheet .kp-preview .kp-crop { touch-action:none;cursor:crosshair;max-height:42dvh; }
+.kp-sheet .kp-page { padding:14px 0;border-top:1px solid var(--line); }
+.kp-sheet button[aria-pressed=true] { color:var(--accent);background:var(--selected);border-color:var(--primary,#2054ed); }
+.kp-sheet .kp-job { display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;margin-top:6px; }
+.kp-sheet .kp-job button:first-child { text-align:start;overflow-wrap:anywhere; }
+.kp-sheet .kp-actions { position:sticky;bottom:-20px;margin:0 -4px -10px;padding:10px 4px;background:var(--panel);border-top:1px solid var(--line);z-index:1; }
+.kp-sheet .kp-actions button { flex:1;min-height:46px; }
+.kp-sheet .kp-actions .kt-solid { background:var(--primary,#2054ed);color:var(--on-primary,#fff); }
+@media (min-width:740px) { .kp-sheet .kp-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:360px) { .kp-sheet .kt-body { padding-inline:12px; } .kp-sheet :is(button,select,input) { padding-inline:7px; } }
+@media (max-height:480px) { .kp-sheet .kp-actions { position:static; } .kp-sheet .kp-preview canvas { max-height:45dvh; } }

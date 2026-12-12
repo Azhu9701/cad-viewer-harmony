@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.kt-sheet .kdim-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; margin-block:10px; }
+.kt-sheet .kdim-grid label { min-width:0; margin:0; }
+.kt-sheet .kdim-grid input[type=color] { padding:3px; }
+.kt-sheet .kdim-actions button { padding-inline:4px; color:var(--accent,#2054ed); }
+.kt-sheet .kdim-actions button:is(:active,:focus-visible) { background:var(--selected,#e7edff); }
+.kt-sheet .kdim-value { display:block; min-height:48px; padding:12px; margin-block:8px; color:var(--accent,#2054ed); background:var(--selected,#e7edff); border-radius:10px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.kt-sheet .kdim-value[data-error] { color:var(--error,#bb302a); background:var(--panel,#fff); }
+.kt-sheet .kdim-list { max-height:32dvh; overflow:auto; border-block:1px solid var(--line,#cdd5e0); overscroll-behavior:contain; }
+.kt-sheet .kdim-list label { display:flex; align-items:center; gap:10px; min-height:44px; margin:0; color:var(--text,#152233); }
+.kt-sheet .kdim-list input[type=checkbox] { flex:0 0 22px; margin:0; min-height:22px; height:22px; accent-color:var(--primary,#2054ed); }
+.kt-sheet .kdim-list label span { min-width:0; overflow-wrap:anywhere; }
+.kdim-flags { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+.kdim-flags canvas { display:block; position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.kdim-flags .kdim-clear { position:absolute; left:8px; top:8px; pointer-events:auto; min-height:38px; border-radius:9px; border:1px solid var(--line,#cdd5e0); color:var(--text,#152233); background:var(--panel,#fff); font:inherit; padding:6px 10px; cursor:pointer; }
+@media (max-width:360px) { .kt-sheet .kdim-grid { gap:6px; } .kt-sheet .kdim-grid :is(select,input) { padding-inline:5px; } }

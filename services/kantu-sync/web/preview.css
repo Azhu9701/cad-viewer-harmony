@@ -1,0 +1,22 @@
+.ksp-filter { width: 100%; margin-top: 8px; }
+.ksp-state, .ksp-toolbar, .ksp-zoom { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ksp-state { justify-content: space-between; color: var(--muted); }
+.ksp-state span { flex: 1 1 160px; }
+.ksp-preview { margin: 12px 0; --ksp-paper: #f9fbff; --ksp-ink: #163256; --ksp-note: #b42338; }
+.ksp-preview select { flex: 1 1 136px; }
+.ksp-preview button { color: var(--primary, var(--blue, #2054ed)); min-width: 40px; }
+.ksp-preview #ksp-screen { position: relative; height: clamp(260px, 44vh, 520px); margin: 8px 0;
+  background: var(--ksp-paper); border: 1px solid var(--line, var(--edge)); border-radius: 8px; overflow: hidden; }
+.ksp-preview canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.ksp-preview canvas:active { cursor: grabbing; }
+.ksp-preview canvas:focus-visible { outline-offset: -4px; }
+.ksp-preview #ksp-status { min-height: 24px; margin: 8px 0; }
+.ksp-preview #ksp-notes { border-left: 3px solid var(--ksp-note); padding-left: 12px; max-height: 180px; overflow-y: auto; }
+.ksp-preview #ksp-history { background: var(--selected, var(--soft)); color: var(--text, var(--ink)); padding: 8px; border-radius: 4px; }
+@media (prefers-color-scheme: dark) {
+  .ksp-preview { --ksp-paper: #0e1a2b; --ksp-ink: #d7e5f7; --ksp-note: #ff939f; }
+}
+@media (max-width: 480px) {
+  .ksp-preview #ksp-screen { height: clamp(240px, 36vh, 360px); }
+  .ksp-preview .ksp-zoom { flex-basis: 100%; }
+}

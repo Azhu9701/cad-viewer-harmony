@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>图纸协作台</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/voice.css">
+  <script defer src="/voice.js"></script>
+  <link rel="stylesheet" href="/preview.css">
+  <script defer src="/preview.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header><div class="bar"><h1>图纸协作台</h1><span id="identity"></span>
+    <button id="refresh" hidden>刷新</button><button id="logout" hidden>退出</button>
+  </div></header>
+  <p id="status" role="status" aria-live="polite">请使用管理员创建的本地账户登录</p>
+  <main>
+    <form id="login" class="sheet">
+      <h2>登录工作区</h2>
+      <label>用户名<input name="username" required autocomplete="username"></label>
+      <label>密码<input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="primary">登录</button>
+    </form>
+    <div id="desk" hidden>
+      <nav class="bar"><select id="workspaces" aria-label="当前工作区"></select>
+        <button data-view="drawings">图纸</button><button data-view="team">团队与审批</button>
+        <button data-view="inbox">收件箱</button>
+      </nav>
+      <details id="create" class="sheet"><summary>新建工作区</summary>
+        <form id="new-workspace"><input required name="name" aria-label="工作区名称" placeholder="工作区名称"><button>创建工作区</button></form>
+      </details>
+      <section id="drawings" class="split">
+        <aside class="sheet">
+          <h2>图纸目录</h2><select id="folders" aria-label="当前目录"></select>
+          <select id="file-view" class="ksp-filter" aria-label="归档状态">
+            <option value="0">在用图纸</option><option value="1">已归档图纸</option><option value="all">全部图纸</option>
+          </select>
+          <form id="new-folder" data-write><input name="name" aria-label="文件夹名称" placeholder="子文件夹名称" required><button>建文件夹</button></form>
+          <form id="upload" data-write><input type="file" name="file" required aria-label="选择新图纸"><button class="primary">上传图纸</button></form>
+          <div id="files" class="stack"></div>
+        </aside>
+        <article class="sheet" id="file-panel">
+          <h2 id="filename">选择一张图纸</h2>
+          <div id="file-actions" hidden>
+            <div class="ksp-state"><span id="file-state"></span><button id="archive-file" type="button" data-write>归档图纸</button></div>
+            <p id="checksum"></p>
+            <section id="drawing-preview" class="ksp-preview" aria-label="图纸预览" data-kantu-surface="drawing">
+              <div class="ksp-toolbar">
+                <select id="ksp-version" aria-label="预览版本"></select>
+                <select id="ksp-layout" aria-label="图纸布局" hidden></select>
+                <select id="ksp-page" aria-label="PDF 页码" hidden></select>
+                <div class="ksp-zoom" id="ksp-zoom" hidden>
+                  <button type="button" id="ksp-out" aria-label="缩小预览">−</button>
+                  <button type="button" id="ksp-fit">适合窗口</button>
+                  <button type="button" id="ksp-in" aria-label="放大预览">＋</button>
+                </div>
+              </div>
+              <p id="ksp-history" hidden>正在预览历史版本。提交新版、发布批注和分享仍针对最新版本。</p>
+              <div id="ksp-screen" hidden><canvas id="ksp-canvas" aria-label="静态图纸画面" tabindex="0"></canvas></div>
+              <p id="ksp-status" role="status"></p>
+              <div id="ksp-notes" hidden></div>
+            </section>
+            <section id="voice-review" hidden></section>
+            <form id="revise" data-write><input type="file" name="file" required aria-label="选择新版本"><button>提交新版本</button></form>
+            <details open><summary>版本历史</summary><div id="versions"></div></details>
+            <details open><summary>批注与回复</summary>
+              <form id="annotate" data-post><input required name="text" placeholder="批注当前版本" aria-label="新的批注"><button>发布批注</button></form>
+              <div id="comments"></div>
+            </details>
+            <details data-write><summary>发起审批</summary>
+              <form id="review"><input required name="assignee" placeholder="审批人用户名" aria-label="审批人用户名"><input name="note" placeholder="审批说明" aria-label="审批说明"><button>提交审批</button></form>
+            </details>
+            <details data-write><summary>定向发放</summary>
+              <form id="send"><input required name="username" placeholder="接收人用户名" aria-label="接收人用户名"><label>小时<input type="number" required name="hours" value="24" min="1"></label><button>发放当前版</button></form>
+              <div id="sent"></div>
+            </details>
+            <details data-write><summary>只读分享</summary>
+              <p>持链接者可以下载当前版。撤销不影响已保存的副本。</p>
+              <form id="share">
+                <label>有效小时数<input type="number" required name="hours" value="24" min="1"></label>
+                <label>次数上限，0 不限<input type="number" name="maxUses" min="0" max="1000000" value="0" required></label>
+                <input type="password" name="password" aria-label="分享口令" minlength="4" maxlength="128" placeholder="可选口令，至少 4 个字符" autocomplete="new-password">
+                <label><input name="allowDownload" type="checkbox" checked>允许下载</label>
+                <label><input name="showName" type="checkbox" checked>显示文件名</label>
+                <label><input name="showComments" type="checkbox">公开本版批注与回复</label>
+                <button>生成链接</button>
+              </form>
+              <input id="share-url" hidden readonly aria-label="只读下载链接，选中后复制">
+              <div id="shares"></div>
+            </details>
+          </div>
+        </article>
+      </section>
+      <section id="team" hidden>
+        <div class="sheet" id="board"><h2>团队看板</h2><div id="stats"></div>
+          <details><summary>活动记录</summary><div id="activity"></div></details>
+        </div>
+        <div class="sheet" id="admin"><h2>成员权限</h2>
+          <form id="member"><input required name="username" aria-label="成员用户名" placeholder="已有本地用户名">
+            <select name="role" aria-label="成员角色"><option value="viewer">只读</option><option value="commenter">批注</option><option value="editor">编辑</option></select>
+            <button>添加或调整</button></form><div id="members"></div>
+          <details><summary>移交工作区</summary>
+            <form id="transfer"><input required name="username" placeholder="接任成员用户名" aria-label="接任成员用户名">
+              <label><input name="removeSelf" type="checkbox" checked>移交后退出，撤销我的分享与发放</label>
+              <button>移交所有权</button>
+            </form>
+          </details>
+        </div>
+        <div class="split">
+          <div class="sheet"><h2>团队消息</h2>
+            <form id="message" data-post><input name="text" required aria-label="消息内容" placeholder="发给本工作区成员"><button class="primary">发送</button></form>
+            <button id="export">导出消息</button><div id="messages"></div>
+          </div>
+          <div class="sheet"><h2>审批记录</h2><div id="approvals"></div></div>
+        </div>
+      </section>
+      <section id="inbox" class="sheet" hidden><h2>收件箱</h2><div id="received"></div></section>
+    </div>
+  </main>
+</body>
+</html>

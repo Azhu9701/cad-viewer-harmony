@@ -95,7 +95,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
     throw error;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setClearColor(1842980, 1);
+  const applyCanvasTheme = () => {
+    const color = getComputedStyle(document.documentElement).getPropertyValue("--model-bg").trim();
+    renderer.setClearColor(color || "#131e31", 1);
+  };
+  applyCanvasTheme();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyCanvasTheme);
   window.setArmGrid = (visible) => renderer.setClearAlpha(visible ? 0 : 1);
   view.appendChild(renderer.domElement);
   var scene = new Scene();
@@ -388,6 +393,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
   }
 
   function clearModel(keepParts = false) {
+    window.KantuModelLab?.close();
     featureTool?.restore(null);
     clearMeasurement();
     anglePicks = [];
@@ -417,6 +423,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
     }
   }
   window.clearProjectModel = () => {
+    window.KantuFiles?.remember(null);
     clearModel();
     lastBox = null;
     window.RobotoRepo?.resetAssembly();
@@ -424,6 +431,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
   function frameModel(box, direction = modelDirection, name = "") {
     modelName = String(name || "三维模型");
+    const active = window.KantuFiles?.current();
+    if (active && (!/[.](dwg|dxf)$/i.test(name) || active.name !== name)) window.KantuFiles.remember(null);
     applyDisplayMode();
     window.WorkspaceUI?.showViewer();
     window.RobotoRepo?.resetAssembly();
@@ -528,11 +537,13 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
   // STEP、网格和线框入口
 
   async function openStep(url, name, cacheKey) {
+    window.KantuPMI?.clear();
     const started = performance.now();
     showStatus("正在读取 " + name);
     const response = await fetch(url);
     if (!response.ok) throw new Error("文件没有读到。");
     const bytes = new Uint8Array(await response.arrayBuffer());
+    window.KantuPMI?.readStep(bytes, name);
     const key2 = "v3:" + (cacheKey || name) + ":" + bytes.length + ":" + hashBuffer(bytes);
     const cached = await meshCacheGet(key2);
     const cachedUsable =
@@ -603,6 +614,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
   }
 
   async function openMesh(url, name, nativeMsValue) {
+    window.KantuPMI?.clear();
     if (nativeMsValue !== void 0) nativeMs = Number(nativeMsValue) || 0;
     console.log("[openMesh] native=" + nativeMsValue + " -> " + nativeMs);
     const started = performance.now();
@@ -677,6 +689,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
   window.openMesh = openMesh;
 
   async function openLines(url, name) {
+    window.KantuPMI?.clear();
     const started = performance.now();
     const response = await fetch(url);
     if (!response.ok) throw new Error("读取失败：" + response.status);
@@ -718,6 +731,17 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
     return true;
   }
   window.openLines = openLines;
+  window.KantuScene = Object.freeze({
+    THREE: { ...window.Urdf3D, Float32BufferAttribute, MeshBasicMaterial, LineSegments,
+      LineBasicMaterial, Vector2, Vector3, Plane, Matrix4, Raycaster, Color, Box3, DoubleSide, PerspectiveCamera },
+    getOcct, model, scene, renderer, camera: currentCamera, controls: () => controls,
+    refresh: () => renderer.render(scene, currentCamera()),
+    meshes: () => partRanges.length && fullIndexArray && originalPositions
+      ? partRanges.flatMap((part, i) => part.count ? [meshFor(null, i)] : []) : null,
+    pick: pickArmHit, shift: i => partShift(i).toArray(), visibility, setVisibility,
+    identity: cadIdentity, bounds: modelBounds, native: () => nativeFeatures,
+    load: (files, name) => buildFromMeshes(files, name),
+  });
 
   function buildFromMeshes(meshes, name, features = []) {
     clearModel();
@@ -731,7 +755,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
       geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
       const normal = mesh.attributes.normal && mesh.attributes.normal.array;
       if (normal) geometry.setAttribute("normal", new Float32BufferAttribute(normal, 3));
-      geometry.setIndex(indices);
+      geometry.setIndex(ArrayBuffer.isView(indices) ? new BufferAttribute(indices, 1) : indices);
       if (!normal) geometry.computeVertexNormals();
       const object = new Mesh(
         geometry,
@@ -742,6 +766,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
           side: DoubleSide,
         })
       );
+      if (mesh.name) object.name = String(mesh.name);
       model.add(object);
       geometry.computeBoundingBox();
       if (geometry.boundingBox) box.union(geometry.boundingBox);
@@ -776,6 +801,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
   // SolidWorks 装配导入
 
   async function openSolidWorks(url) {
+    window.KantuPMI?.clear();
     showStatus("正在读取 SolidWorks");
     const response = await fetch(url);
     if (!response.ok) throw new Error("SolidWorks 结果没有读到。");
@@ -1668,7 +1694,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
   // 特征测量与辅助线
 
   function meshFor(object, index) {
-    const part = { index, name: partRanges[index]?.name || model.children[index]?.name || modelName };
+    const part = { index, name: partRanges[index]?.name || model.children[index]?.name || modelName,
+      color: partRanges[index]?.color || object?.material?.color?.getHex?.() };
     const range = partRanges[index];
     if (range && fullIndexArray && originalPositions) {
       return {

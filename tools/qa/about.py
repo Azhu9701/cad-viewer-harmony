@@ -41,7 +41,7 @@ def check(browser, width, height, theme, large, out):
     page.add_init_script("""
       window.aboutLog = [];
       window.Harmony = {
-        aboutVisible(b) { aboutLog.push(b);return "0.1.49"; },
+        aboutVisible(b) { aboutLog.push(b);return "0.1.50"; },
         aboutAction(id,action) { aboutLog.push([id, action]); }
       };
     """)
@@ -71,7 +71,7 @@ def check(browser, width, height, theme, large, out):
         before = page.evaluate("localStorage.getItem('kantu.reading.v1')")
         assert not preloads, preloads
         page.locator("#reading-about").click()
-        assert page.locator("#ka-version").inner_text()=="v0.1.49"
+        assert page.locator("#ka-version").inner_text()=="v0.1.50"
         assert page.locator(".ka-handle").inner_text()=="Azhu9701"
         assert page.locator("#kantu-about .engineering-entry-row").count()==0
         assert page.locator(".ka-nav").bounding_box()["height"]<=76
