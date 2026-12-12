@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(cadconvert CXX)
+project(cadconvert C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,8 +12,13 @@ file(GLOB_RECURSE PARASOLID_SRC ${OPENSWX_ROOT}/libopenparasolid/src/*.cc)
 file(GLOB_RECURSE OPENSWX_SRC ${OPENSWX_ROOT}/libopenswx/src/*.cc)
 file(GLOB_RECURSE STEP_SRC ${OPENSWX_ROOT}/libopenswstep/src/*.cc)
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/libredwg/libredwg.cmake")
+
 add_library(cadconvert SHARED
   napi_init.cpp
+  project_zip.cpp
+  drawing_dxf.cpp
+  drawing_dwg.cpp
   ${CADVIEWER_ROOT}/native/step_writer.cpp
   ${PUGIXML_ROOT}/pugixml.cpp
   ${PARASOLID_SRC}
@@ -22,6 +27,7 @@ add_library(cadconvert SHARED
 )
 
 target_include_directories(cadconvert PRIVATE
+  ${LIBREDWG_INCLUDE_DIR}
   ${CADVIEWER_ROOT}/native
   ${OPENSWX_ROOT}/libopenparasolid/include
   ${OPENSWX_ROOT}/libopenparasolid/src
@@ -37,4 +43,7 @@ target_include_directories(cadconvert PRIVATE
 target_compile_definitions(cadconvert PRIVATE PUGIXML_HEADER_ONLY=0)
 target_compile_options(cadconvert PRIVATE -O2 -Wno-deprecated-declarations)
 
-target_link_libraries(cadconvert PUBLIC libace_napi.z.so libhilog_ndk.z.so z)
+target_link_libraries(cadconvert
+  PUBLIC libace_napi.z.so libhilog_ndk.z.so z
+  PRIVATE libredwg m
+)

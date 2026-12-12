@@ -1,29 +1,48 @@
-import { UIAbility } from '@kit.AbilityKit';
+import { Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 
 export default class EntryAbility extends UIAbility {
-  onWindowStageCreate(windowStage: window.WindowStage): void {
-    windowStage.loadContent('pages/Index', (error) => {
+  private mainWindow?: window.Window;
+
+  onWindowStageCreate(stage: window.WindowStage): void {
+    stage.loadContent('pages/Index', (error) => {
       if (error.code) {
         console.error('loadContent failed: ' + JSON.stringify(error));
-      }
-    });
-    // Dark chrome: the app is a dark 3D viewport, so the system bars follow it
-    // instead of leaving white bands above and below.
-    windowStage.getMainWindow((err, win) => {
-      if (err.code) {
         return;
       }
-      win.setWindowSystemBarProperties({
-        statusBarColor: '#14171C',
-        statusBarContentColor: '#E9EDF2',
-        navigationBarColor: '#14171C',
-        navigationBarContentColor: '#E9EDF2'
-      }).catch(() => {
-      });
-      // Keep the layout inside the safe area so the app bar stays visible.
-      win.setWindowLayoutFullScreen(false).catch(() => {
+      stage.getMainWindow((windowError, mainWindow) => {
+        if (windowError.code) return;
+        this.mainWindow = mainWindow;
+        mainWindow.setWindowLayoutFullScreen(false).then(() => {
+          this.applySystemTheme(this.context.config);
+        }).catch((layoutError: Error) => console.error('window layout: ' + layoutError.message));
       });
     });
+  }
+
+  onConfigurationUpdate(config: Configuration): void {
+    this.applySystemTheme(config);
+  }
+
+  onWindowStageDestroy(): void {
+    this.mainWindow = undefined;
+  }
+
+  private applySystemTheme(config: Configuration): void {
+    const mainWindow = this.mainWindow;
+    if (!mainWindow) return;
+    const dark = config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    const background = dark ? '#101415' : '#F8FAF9';
+    const foreground = dark ? '#EEF3F1' : '#172422';
+    try {
+      mainWindow.setWindowBackgroundColor(background);
+      mainWindow.setWindowSystemBarProperties({
+        statusBarColor: background, statusBarContentColor: foreground,
+        navigationBarColor: background, navigationBarContentColor: foreground,
+        enableStatusBarAnimation: false, enableNavigationBarAnimation: false
+      }).catch((error: Error) => console.error('system bar theme: ' + error.message));
+    } catch (error) {
+      console.error('window theme: ' + JSON.stringify(error));
+    }
   }
 }

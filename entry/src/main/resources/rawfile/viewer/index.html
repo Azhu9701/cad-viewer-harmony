@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>看图</title>
+<link rel="stylesheet" href="linked/docs.css">
+<link rel="stylesheet" href="linked/workspace-ui.css">
+<link rel="stylesheet" href="linked/feature-measure.css">
+<link rel="stylesheet" href="linked/pdf-review.css">
+<link rel="stylesheet" href="linked/version-diff.css">
+<link rel="stylesheet" href="linked/urdf-pose.css">
+<link rel="stylesheet" href="linked/sw-drawing.css">
 <style>
   :root {
-    --bg: #14171c;
-    --panel: #1d2127;
-    --line: #2b3138;
-    --text: #e9edf2;
-    --muted: #98a2ae;
-    --accent: #2a9d8f;
     --safe-top: 0px;
     --safe-bottom: 0px;
   }
@@ -48,7 +49,7 @@
     font-size: 15px;
   }
   .chip strong { font-weight: 600; }
-  .chip.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   #stage { flex: 1 1 auto; position: relative; min-height: 0; display: flex; flex-direction: column; }
   #hint {
     position: absolute; left: 0; right: 0; top: 8px;
@@ -58,7 +59,7 @@
   #overlay {
     position: absolute; inset: 0; display: none;
     align-items: center; justify-content: center; flex-direction: column; gap: 14px;
-    background: rgba(20, 23, 28, .82); backdrop-filter: blur(2px);
+    background: var(--busy); backdrop-filter: blur(2px);
   }
   #overlay.on { display: flex; }
   .spinner {
@@ -72,12 +73,12 @@
     position: absolute; right: 12px; bottom: 12px;
     display: grid; grid-template-columns: repeat(3, 44px); gap: 6px;
     padding: 8px; border-radius: 12px;
-    background: rgba(29, 33, 39, .86);
+    background: var(--panel);
     border: 1px solid var(--line);
   }
   #viewcube button {
     min-height: 44px; padding: 0; border-radius: 8px;
-    background: #2b3138; color: var(--text); border: 0; font-size: 13px;
+    background: var(--subtle); color: var(--text); border: 0; font-size: 13px;
   }
   #sheet {
     position: absolute; left: 0; right: 0; bottom: 0;
@@ -95,27 +96,63 @@
   .fileRow {
     display: flex; align-items: center; gap: 10px; width: 100%;
     min-height: 52px; padding: 0 12px; margin-bottom: 6px;
-    border-radius: 12px; border: 1px solid var(--line); background: #232830; color: var(--text);
+    border-radius: 12px; border: 1px solid var(--line); background: var(--subtle); color: var(--text);
     font-size: 15px; text-align: left;
   }
   .fileRow span.ext { color: var(--muted); font-size: 12px; margin-left: auto; }
   #view { flex: 1 1 auto; min-height: 0; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 </style>
+<link rel="stylesheet" href="linked/review/review.css">
 </head>
-<body>
+<body class="kantu-home">
   <div id="appbar">
-    <div id="mark"></div>
+    <button type="button" id="workspace-home" aria-label="返回文件">‹ 文件</button>
+    <div id="mark" aria-hidden="true"></div>
     <div id="apptitle">看图</div>
     <div id="appver"></div>
+
+    <button type="button" class="chip" id="home-open">打开文件</button>
+    <button type="button" id="reading-open" class="chip" aria-haspopup="dialog" aria-label="设置">设置</button>
+    <button type="button" id="reading-wake" class="chip" hidden>显示工具</button>
   </div>
+<dialog id="reading-settings" class="cad-panel" aria-labelledby="reading-title">
+  <header><h2 id="reading-title">设置</h2><div data-engineering-slot></div><button class="chip" type="button" data-close-panel>完成</button></header>
+  <div id="reading-scroll">
+  <div id="reading-options"></div>
+  <details id="reading-about"><summary>关于作者</summary><p id="author-info" data-placeholder="作者信息待补充"></p></details>
+  </div>
+  <p id="reading-confirm" role="status"></p>
+</dialog>
+  <main id="file-home">
+    <h1>文件</h1>
+    <p>打开原件，查看关联的模型、图纸与清单。</p>
+    <h2>继续查看</h2>
+    <button type="button" id="home-arm">
+      <img src="linked/arm-cover.png" alt="">
+      <span class="home-feature-copy"><small>示例 V2</small><strong>右臂装配</strong><small>DEMO0001_02 · 样件甲</small><span class="home-cta">打开工作区 ›</span></span>
+    </button>
+    <h2>文件来源</h2>
+
+    <button type="button" id="home-review" class="home-source"><span><strong>审图</strong><small>核对图纸尺寸与 STEP 证据</small></span><span aria-hidden="true">›</span></button>
+    <button type="button" class="home-source" data-open="local-project-open"><span><strong>本地工程</strong><small>浏览已导入的文件夹和 ZIP</small></span><span aria-hidden="true">›</span></button>
+    <button type="button" class="home-source" data-open="roboto-open"><span><strong>示例 V2 仓库</strong><small>浏览官方工程资料</small></span><span aria-hidden="true">›</span></button>
+    <button type="button" class="home-source" data-open="preview-plugin-manager"><span><strong>预览插件</strong></span><span aria-hidden="true">›</span></button>
+  </main>
   <div id="toolbar">
     <button class="chip primary" type="button" id="open"><strong>打开文件</strong></button>
+    <button class="chip" type="button" id="local-project-open">本地工程</button>
+    <button class="chip" type="button" id="preview-plugin-manager">预览插件</button>
+    <button class="chip" type="button" id="roboto-open">示例 V2 仓库</button>
+    <button class="chip" type="button" id="linked-demo" hidden>资料联查</button>
     <button class="chip" type="button" id="pick">STEP</button>
     <button class="chip primary" type="button" id="solid"><strong>SolidWorks</strong></button>
     <button class="chip" type="button" id="browse">浏览文件</button>
     <button class="chip" type="button" id="scan">扫描下载</button>
-    <button class="chip" type="button" id="arm">示例</button>
+    <button class="chip" type="button" id="arm" hidden>模型</button>
+    <button class="chip" type="button" id="cad-parts" hidden>装配零件</button>
+    <button class="chip" type="button" data-measure>特征量测</button>
+    <button class="chip" type="button" data-views>视点</button>
     <button class="chip" type="button" id="wire">线框</button>
     <button class="chip" type="button" id="section">剖切X</button>
     <button class="chip" type="button" id="sectionY">剖切Y</button>
@@ -127,14 +164,28 @@
     <button class="chip" type="button" id="angle">角度</button>
     <button class="chip" type="button" id="diag">诊断</button>
   </div>
+  <div id="linked-part" hidden>
+    <button class="chip" type="button" id="linked-select">ARM-01 示例连杆 · 关联资料</button>
+  </div>
+  <header id="arm-project" hidden><div><small>示例 V2 / 右臂装配</small><div><strong>样件甲</strong> <code>DEMO0001_02</code></div></div><button class="chip" id="cad-find-part" type="button">零件</button><button class="chip" id="arm-review" type="button">审图</button><button class="chip" id="arm-more" type="button" aria-expanded="false">更多工具</button></header>
+  <main id="viewer-workspace">
   <div id="stage">
+    <header id="arm-model-head" hidden><strong>右臂装配</strong><small id="arm-count"></small><button type="button" class="chip" id="cad-isolate" hidden>隔离</button><button class="chip" id="cad-unhide" type="button" hidden>显示全部</button><button class="chip" type="button" data-measure>特征量测</button><button class="chip" type="button" data-views>视点</button></header>
     <div id="view"></div>
+    <button class="chip" id="workspace-part" type="button" hidden>样件甲 · 关联资料</button>
     <img id="poster" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#14171c;display:none;" />
     <div id="hint">选一个文件开始；文件不会离开手机。</div>
     <div id="overlay">
       <div class="spinner"></div>
       <div id="overlayText">正在准备</div>
     </div>
+    <footer id="arm-tools" hidden>
+      <div class="arm-actions" aria-label="装配工具"><button class="chip" type="button" data-arm-tool="rotate" aria-pressed="true">旋转</button><button class="chip" type="button" data-arm-tool="explode" aria-pressed="false">爆炸</button><button class="chip" type="button" data-arm-tool="distance" aria-pressed="false">测距</button><button class="chip" type="button" data-arm-tool="area" aria-pressed="false">面积</button><button class="chip" type="button" data-arm-tool="note" aria-pressed="false">标注</button></div>
+      <div id="arm-status" role="status">拖动旋转右臂装配</div>
+      <label id="arm-explode-option" hidden>爆炸程度 <input id="arm-explode" type="range" min="0" max="100" value="0"></label>
+      <form id="arm-note-form" hidden><input id="arm-note-text" aria-label="标注文字" maxlength="48" required><button class="chip" type="submit">添加</button><button class="chip" id="arm-note-cancel" type="button">取消</button></form>
+      <div class="arm-actions" aria-label="模型视角"><button class="chip" type="button" data-arm-view="iso">等轴</button><button class="chip" type="button" data-arm-view="front">前视</button><button class="chip" type="button" data-arm-view="right">右视</button><button class="chip" id="arm-reset" type="button">复位</button></div>
+    </footer>
     <div id="viewcube">
       <button type="button" data-view="top">顶</button>
       <button type="button" data-view="front">前</button>
@@ -151,9 +202,115 @@
       <div id="sheetList"></div>
     </div>
   </div>
+    <dialog id="linked-doc" aria-labelledby="linked-title">
+      <header>
+        <div>
+          <strong id="arm-doc-heading" hidden>关联资料</strong>
+          <p id="linked-dock-part" hidden></p>
+          <h2 id="linked-title"></h2>
+        </div>
+        <div class="engineering-header-actions" data-engineering-slot><button class="chip" id="arm-widen" type="button" hidden aria-pressed="false">加宽资料</button><button class="chip" id="arm-exit-full" type="button" hidden>退出全屏</button><button class="chip" id="linked-review" type="button" hidden>核对 R19</button><button class="chip" id="linked-close" type="button">关闭</button></div>
+      </header>
+      <nav id="linked-dock-tabs" aria-label="关联资料" hidden>
+        <button class="chip" type="button" data-document="drawing" aria-pressed="false">图纸</button>
+        <button class="chip" type="button" data-document="bom" aria-pressed="false">清单</button>
+        <button class="chip" type="button" data-document="files" aria-pressed="false">其他资料</button>
+      </nav>
+      <div id="arm-doc-actions" hidden><div><strong id="arm-doc-name"></strong><small id="arm-doc-type"></small></div><button class="chip" type="button" id="cad-bind" hidden>改绑</button><button class="chip" id="arm-full" type="button">全屏阅读</button><button class="chip" id="arm-doc-review" type="button" hidden>核对 R19</button></div>
+      <div id="linked-body" aria-live="polite"></div>
+      <button class="chip" id="workspace-model" type="button">返回 3D 模型</button>
+    </dialog>
+  </main>
+  <dialog class="cad-panel" id="cad-parts-list" aria-labelledby="cad-parts-title">
+    <header><strong id="cad-parts-title">装配零件</strong><button class="chip" id="cad-show-all" type="button">显示全部</button><button type="button" class="chip" data-close-panel>关闭</button></header>
+    <input id="cad-part-search" type="search" aria-label="搜索装配零件" placeholder="输入零件名称或编号">
+    <div class="cad-list" id="cad-part-results"></div>
+  </dialog>
+  <dialog class="cad-panel" id="cad-views" aria-labelledby="cad-views-title">
+    <header><strong id="cad-views-title">模型视点</strong><button type="button" class="chip" data-close-panel>关闭</button></header>
+    <form id="cad-view-form"><input required maxlength="72" aria-label="视点名称" placeholder="视点名称，例如安装孔复核"><button class="chip primary" type="submit">保存视点</button></form>
+    <p id="cad-view-info" role="status"></p><div id="cad-view-list" class="cad-list"></div>
+  </dialog>
   <script src="occt-wasm.js"></script>
   <script src="samples.js"></script>
   <script src="occt-import-js.js"></script>
+  <dialog id="roboto-repository" aria-labelledby="roboto-heading">
+    <header data-engineering-slot><h2 id="roboto-heading">示例 V2 工程资料</h2><button class="chip" id="roboto-close" type="button">关闭</button></header>
+    <section class="roboto-filter">
+      <button type="button" class="chip" id="roboto-arm">打开右臂装配</button>
+      <input id="roboto-search" type="search" placeholder="搜索编号或路径" aria-label="搜索编号或路径">
+      <select id="roboto-format" aria-label="文件格式"><option value="">全部格式</option></select>
+    </section>
+    <p id="roboto-count" aria-live="polite"></p>
+    <ul id="roboto-results"></ul>
+  </dialog>
+  <script src="linked/feature-measure.js"></script>
   <script src="viewer.js"></script>
+  <script src="linked/fflate.js"></script>
+  <script src="linked/sw-drawing.js"></script>
+  <script src="linked/pdf-ocr.js"></script>
+<script src="linked/pdf-review.js"></script>
+  <script src="linked/version-diff.js"></script>
+  <script src="linked/docs.js"></script>
+  <script src="linked/preview-plugins.js"></script>
+  <script src="linked/vendor/jszip.js"></script>
+  <script src="linked/vendor/docx-preview.js"></script>
+  <script src="linked/docx-plugin.js"></script>
+  <script src="linked/local-preview-plugins.js"></script>
+  <script src="linked/roboto-office.js"></script>
+  <script src="linked/roboto-archive.js"></script>
+  <script src="linked/roboto-structure.js"></script>
+  <script src="linked/urdf-pose.js"></script>
+  <script src="linked/vendor/pako.min.js"></script>
+  <script src="linked/vendor/UTIF.js"></script>
+  <script src="linked/tiff-preview.js"></script>
+  <script src="linked/image-preview.js"></script>
+  <script src="linked/roboto-preview.js"></script>
+  <script src="linked/part-drawing-sheet.js"></script>
+  <script src="linked/part-drafts.js"></script>
+  <script src="linked/roboto-repo.js"></script>
+  <script src="linked/local-project.js"></script>
+  <script src="linked/reading.js"></script>
+<script src="linked/workspace-ui.js"></script>
+<dialog id="review-screen"><main id="review" class="review">
+  <div class="review-heading" data-engineering-slot><button class="secondary" id="review-close" type="button">‹ 文件</button><h1>尺寸核对</h1><button id="review-export" class="secondary" type="button">导出报告</button></div>
+  <nav class="review-cases" aria-label="已核验零件"><a href="#review/r19/drawing" data-review-case="r19">样件甲 · R19</a><a href="#review/pin/drawing" data-review-case="pin">样件乙 · Ø8</a></nav>
+  <div class="review-layout">
+    <section class="review-doc" aria-label="原件证据">
+      <nav class="review-cases" aria-label="证据视图"><a id="review-drawing-tab">图纸</a><a id="review-model-tab">STEP 模型</a></nav>
+      <div id="review-drawing" class="review-drawing"><img id="review-image" alt="原始工程图第 1 页"><button id="review-annotation" type="button" aria-label="查看这处标注的模型证据"></button></div>
+      <div id="review-model" hidden><canvas id="review-canvas" aria-label="真实 STEP 网格与候选圆柱" ></canvas><div class="review-model-tools"><button class="secondary" id="review-orbit" type="button">切换视角</button><div id="review-features"></div></div></div>
+      <p id="review-location"></p>
+      <div class="review-sources"><a id="review-pdf" download>原始 PDF</a><a id="review-step" download>原始 STEP</a></div>
+    </section>
+    <section class="review-result" aria-labelledby="review-evidence-title">
+      <div class="review-result-head"><h2 id="review-evidence-title">本地复算</h2><strong id="review-verdict"></strong></div>
+      <dl id="review-values"></dl><p id="review-interpretation"></p><p id="review-entities"></p><details id="review-checks"><summary>查看原件交叉核验</summary><dl id="review-check-values"></dl></details>
+      <div class="review-actions"><button id="review-save" class="secondary" type="button">保存为问题</button><button id="review-explain" class="secondary" type="button">帮我核对这条尺寸</button></div>
+      <p id="review-feedback" role="status"></p>
+    </section>
+  </div>
+  <section class="review-log" hidden><div class="review-result-head"><h2>已保存问题</h2><button id="review-summary" class="secondary" type="button">生成审图摘要</button></div><ul id="review-issues"></ul><button class="secondary" type="button" id="review-import">导入已授权参考资料</button><p id="review-knowledge-state" role="status"></p></section>
+</main></dialog>
+<button type="button" id="engineering-fab" aria-label="工程搭档" title="工程搭档"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 10h8M8 13h5"/></svg></button>
+<dialog id="engineering-chat" aria-labelledby="engineering-title">
+  <div class="engineering-shell">
+    <header><div><h2 id="engineering-title">机电硬件大师</h2><p id="engineering-context">机械 · 机电 · 硬件</p></div><div class="engineering-header-actions"><select id="engineering-theme" aria-label="对话主题"><option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select><button class="secondary" type="button" id="engineering-close">收起助手</button></div></header>
+    <div class="engineering-tools"><button class="secondary" id="engineering-login" type="button" hidden>授权采了么</button><button class="secondary" id="engineering-page" type="button" hidden>读当前页</button><button class="secondary" id="engineering-import" type="button">导入资料</button></div>
+    <div id="engineering-thread" aria-label="对话"><p class="engineering-greeting">可以问我机械设计、机电和硬件问题，也可以让我帮你核对一处图纸尺寸。</p></div>
+    <button class="secondary" id="engineering-latest" type="button" hidden>回到最新</button>
+    <p id="engineering-status" role="status"></p>
+    <form id="engineering-form"><label for="engineering-input" class="engineering-label">问题</label><textarea id="engineering-input" rows="2" maxlength="800" required></textarea><div><button type="button" class="secondary" id="engineering-search">查本地资料</button><label id="engineering-include" hidden><input type="checkbox" id="engineering-current"> 带上当前页</label><button type="submit" class="secondary" id="engineering-send">发送问题</button></div></form>
+  </div>
+</dialog>
+
+
+<script src="assets/part-mesh.js"></script>
+<script src="assets/review/evidence.js"></script>
+<script src="assets/review/checks.js"></script>
+<script src="assets/review/pin-mesh.js"></script>
+<script src="assets/review/openui.bundle.js"></script>
+<script src="linked/review/pi.bundle.js"></script>
+<script src="linked/review/review.js"></script>
 </body>
 </html>

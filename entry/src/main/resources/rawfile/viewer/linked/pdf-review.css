@@ -1,0 +1,56 @@
+.pdf-review { min-width: 0; font-size: calc(14px * var(--ui-scale, 1)); line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+.pdf-review [hidden] { display: none !important; }
+.pdf-review .pr-bar, .pdf-review .pr-row, .pdf-review .pr-zoom { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.pdf-review .pr-bar { justify-content: space-between; margin: 8px 0; }
+.pdf-review .pr-row { margin: 8px 0; }
+.pdf-review .pr-zoom { gap: 2px; }
+.pdf-review :is(input, textarea, select, button) {
+  box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 44px; border-radius: 9px;
+  color: var(--text); background: var(--bg); border: 1px solid var(--line); font: inherit; padding: 7px 9px;
+}
+.pdf-review :is(input, textarea) { display: block; width: 100%; margin-top: 4px; }
+.pdf-review :is(input, textarea)::placeholder { color: var(--muted); }
+.pdf-review :is(button, select) { cursor: pointer; }
+.pdf-review button { background: var(--panel); }
+.pdf-review button:disabled { cursor: default; opacity: .48; }
+.pdf-review :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pdf-review button:is([aria-expanded="true"], [aria-pressed="true"]) { border-color: var(--accent); color: var(--accent); }
+.pdf-review [data-pr="save"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.pdf-review .pr-zoom button { min-width: 44px; padding: 4px; font-size: 19px; }
+.pdf-review .pr-zoom [data-pr="fit"] { min-width: 54px; border: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.pdf-review p, .pdf-review small { font-size: calc(13px * var(--ui-scale, 1)); color: var(--muted); margin: 6px 0 9px; }
+.pdf-review [data-pr="status"] { color: var(--text); }
+.pdf-review label { display: block; margin: 10px 0; }
+.pdf-review .pr-verdict { display: flex; align-items: center; gap: 10px; }
+.pdf-review .pr-verdict select { flex: 1; }
+.pdf-review ol { padding: 0; margin: 4px 0 8px; list-style: none; }
+.pdf-review li button { width: 100%; text-align: left; border: 0; border-radius: 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.pdf-review li small { display: block; margin: 3px 0 0; white-space: pre-line; }
+
+.pdf-review .pr-viewport { overflow: auto; max-width: 100%; overscroll-behavior-x: contain; }
+.pdf-review .pr-viewport.pr-zoomed { max-height: min(52vh, 560px); }
+.pdf-review .pr-surface { position: relative; }
+.pdf-review .linked-marker { pointer-events: none; }
+.pdf-review .pr-surface svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pdf-review .pr-reviewing svg { pointer-events: auto; }
+.pdf-review .pr-picking svg { touch-action: none; cursor: crosshair; user-select: none; }
+.pdf-review .pr-picking img { user-select: none; -webkit-user-drag: none; }
+.pdf-review .pr-surface rect { fill: #00b09a1f; stroke: #007266; stroke-width: 2px; }
+.pdf-review .pr-surface line { stroke: #bd4f00; stroke-dasharray: 5 3; stroke-width: 1.8px; }
+.pdf-review .pr-surface circle { fill: #bd4f00; stroke: white; stroke-width: 2px; }
+.pdf-review [data-pr="candidates"] { width: 100%; color: var(--accent); }
+.pdf-review [data-pr="scan"]:empty { display: none; }
+.pdf-review [data-pr="adopt"] { gap: 4px; }
+.pdf-review [data-pr="adopt"] button { padding-inline: 6px; }
+.pdf-review [data-pr="adopt"] button:last-child { border-color: transparent; }
+.pdf-review .pr-surface text {
+  font: 700 24px sans-serif; fill: #ad4a00; paint-order: stroke; stroke: white; stroke-width: 4px;
+  text-anchor: middle; dominant-baseline: central; pointer-events: none;
+}
+
+.pdf-review [data-pr="options"] { max-height: min(26vh, 220px); overflow-y: auto; overscroll-behavior: contain; }
+.pdf-review [data-pr="options"] button {
+  display: block; text-align: left; width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid var(--line);
+}
+.pdf-review [data-pr="replace"] { border-left: 3px solid var(--accent); padding: 2px 10px; margin: 6px 0; }
+.pdf-review [data-pr="replaceText"] { color: var(--text); }

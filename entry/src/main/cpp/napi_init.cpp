@@ -1,6 +1,12 @@
 #include <napi/native_api.h>
 #include <cstdio>
+#include <exception>
+#include "drawing_dxf.h"
+#include "drawing_dwg.h"
+#include "project_zip.h"
 #include <map>
+#include <memory>
+#include <utility>
 #include <string>
 #include "step_writer.h"
 #include <openswx/container.h>
@@ -275,6 +281,102 @@ static napi_value LoadAssembly(napi_env env, napi_callback_info info) {
   return result;
 }
 
+static bool ReadDrawingArgument(napi_env env, napi_value value, std::string& text) {
+  size_t size = 0;
+  if (napi_get_value_string_utf8(env, value, nullptr, 0, &size) != napi_ok) return false;
+  text.resize(size + 1);
+  if (napi_get_value_string_utf8(env, value, text.data(), text.size(), &size) != napi_ok) return false;
+  text.resize(size);
+  return !text.empty() && text.find('\0') == std::string::npos;
+}
+
+struct DrawingConversion {
+  std::string input;
+  std::string output;
+  std::string error;
+  bool isDwg = false;
+  bool ok = false;
+  napi_deferred deferred = nullptr;
+  napi_async_work work = nullptr;
+};
+
+static void ExecuteDrawingConversion(napi_env, void* data) {
+  auto& conversion = *static_cast<DrawingConversion*>(data);
+  try {
+    const auto convert = conversion.isDwg ? drawing::DwgToCvm5 : drawing::DxfToCvm5;
+    conversion.ok = convert(conversion.input, conversion.output, conversion.error);
+  } catch (const std::exception& exception) {
+    conversion.error = exception.what();
+  }
+}
+
+static void CompleteDrawingConversion(napi_env env, napi_status status, void* data) {
+  std::unique_ptr<DrawingConversion> conversion(static_cast<DrawingConversion*>(data));
+  napi_delete_async_work(env, conversion->work);
+  napi_value result = nullptr;
+  if (status == napi_ok && conversion->ok) {
+    napi_get_undefined(env, &result);
+    napi_resolve_deferred(env, conversion->deferred, result);
+    return;
+  }
+  const char* message = conversion->error.empty() ? "图纸转换失败" : conversion->error.c_str();
+  napi_value text = nullptr;
+  napi_create_string_utf8(env, message, NAPI_AUTO_LENGTH, &text);
+  napi_create_error(env, nullptr, text, &result);
+  napi_reject_deferred(env, conversion->deferred, result);
+}
+
+static napi_value ConvertToLines(napi_env env, napi_callback_info info) {
+  size_t argc = 3;
+  napi_value args[3] = {};
+  std::string input, output, format;
+  if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc != 3 ||
+      !ReadDrawingArgument(env, args[0], input) || !ReadDrawingArgument(env, args[1], output) ||
+      !ReadDrawingArgument(env, args[2], format) || (format != "dxf" && format != "dwg")) {
+    napi_throw_type_error(env, nullptr, "expected input path, output path and dxf or dwg");
+    return nullptr;
+  }
+
+  auto conversion = std::make_unique<DrawingConversion>();
+  conversion->input = std::move(input);
+  conversion->output = std::move(output);
+  conversion->isDwg = format == "dwg";
+  napi_value promise = nullptr;
+  napi_value name = nullptr;
+  if (napi_create_promise(env, &conversion->deferred, &promise) != napi_ok ||
+      napi_create_string_utf8(env, "convertToLines", NAPI_AUTO_LENGTH, &name) != napi_ok ||
+      napi_create_async_work(env, nullptr, name, ExecuteDrawingConversion, CompleteDrawingConversion,
+                             conversion.get(), &conversion->work) != napi_ok ||
+      napi_queue_async_work(env, conversion->work) != napi_ok) {
+    if (conversion->work != nullptr) napi_delete_async_work(env, conversion->work);
+    napi_throw_error(env, nullptr, "无法启动图纸转换");
+    return nullptr;
+  }
+  conversion.release();
+  return promise;
+}
+
+static napi_value ImportProjectZip(napi_env env, napi_callback_info info) {
+  try {
+    size_t argc = 2;
+    napi_value args[2] = {};
+    std::string archivePath, destination;
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc != 2 ||
+        !ReadDrawingArgument(env, args[0], archivePath) ||
+        !ReadDrawingArgument(env, args[1], destination)) {
+      napi_throw_type_error(env, nullptr, "expected archive path and destination directory");
+      return nullptr;
+    }
+    ImportProjectArchive(archivePath, destination);
+    napi_value result = nullptr;
+    napi_get_undefined(env, &result);
+    return result;
+  } catch (const std::exception& error) {
+    napi_throw_error(env, nullptr, error.what());
+    return nullptr;
+  }
+}
+
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor desc[] = {
@@ -282,7 +384,9 @@ static napi_value Init(napi_env env, napi_value exports) {
     {"convertToMesh", nullptr, ConvertToMesh, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"convertToPreview", nullptr, ConvertToPreview, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"extractDisplayMesh", nullptr, ExtractDisplayMesh, nullptr, nullptr, nullptr, napi_default, nullptr},
-    {"loadAssembly", nullptr, LoadAssembly, nullptr, nullptr, nullptr, napi_default, nullptr}
+    {"loadAssembly", nullptr, LoadAssembly, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"convertToLines", nullptr, ConvertToLines, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"importProjectZip", nullptr, ImportProjectZip, nullptr, nullptr, nullptr, napi_default, nullptr}
   };
   napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
   return exports;

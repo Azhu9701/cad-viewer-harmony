@@ -28,6 +28,11 @@
           {
             "entities": ["entity.system.home"],
             "actions": ["ohos.want.action.home"]
+          },
+          {
+            "entities": ["entity.system.browsable"],
+            "actions": ["ohos.want.action.view"],
+            "uris": [{ "scheme": "kantu-preview", "host": "siwna", "path": "authorized" }]
           }
         ]
       }

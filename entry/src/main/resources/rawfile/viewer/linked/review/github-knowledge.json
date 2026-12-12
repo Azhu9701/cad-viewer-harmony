@@ -1,0 +1,149 @@
+[
+  {
+    "id": "freecad-body",
+    "title": "机械 CAD｜实体与草图",
+    "text": "FreeCAD Part Design 中，先建立 Body，再在基准平面上创建草图；用尺寸和几何约束控制轮廓，随后以 Pad 生成实体。要让尺寸可修改，先约束定位关系，再约束长度和角度。",
+    "source": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/Basic_Part_Design_Tutorial.md",
+    "license": "CC0 1.0"
+  },
+  {
+    "id": "freecad-features",
+    "title": "机械 CAD｜加工特征与依赖",
+    "text": "机械零件建模时，可用 Pad 增材、用 Pocket 切除材料。把基准、孔位、加工面与上游特征的依赖分别检查，改尺寸后重算并复核装配及工程图。",
+    "source": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/Basic_Part_Design_Tutorial.md",
+    "license": "CC0 1.0"
+  },
+  {
+    "id": "freecad-fem",
+    "title": "机械分析｜有限元的输入",
+    "text": "有限元分析需指定材料、约束、载荷、网格和求解器。应先核对单位、载荷作用区域及约束的物理含义，再解读位移和应力。",
+    "source": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/FEM_tutorial.md",
+    "license": "CC0 1.0"
+  },
+  {
+    "id": "kicad-schematic",
+    "title": "电子 PCB｜原理图、符号与封装",
+    "text": "KiCad 将原理图符号与 PCB 封装分开。原理图先表达器件与接线，再为每个符号分配与实际器件匹配的封装，检查引脚编号后更新 PCB。",
+    "source": "https://github.com/KiCad/kicad-doc/blob/master/src/getting_started_in_kicad/getting_started_in_kicad.adoc",
+    "license": "CC BY 3.0，KiCad 文档作者，中文改写"
+  },
+  {
+    "id": "kicad-annotation",
+    "title": "电子 PCB｜正向与反向标注",
+    "text": "正向标注将原理图变更同步到 PCB。反向标注可把板端的受支持变更同步回原理图。同步后核对位号、网络和封装，并分别执行电气规则检查与设计规则检查。",
+    "source": "https://github.com/KiCad/kicad-doc/blob/master/src/getting_started_in_kicad/getting_started_in_kicad.adoc",
+    "license": "CC BY 3.0，KiCad 文档作者，中文改写"
+  },
+  {
+    "id": "kicad-routing",
+    "title": "电子 PCB｜布局、布线与规则检查",
+    "text": "PCB 布局应先定义板框和制造约束，再放置元件、分配网络规则并完成布线。设计规则检查可查出部分间距或未连接问题，电源、信号完整性与热设计仍需工程分析。",
+    "source": "https://github.com/KiCad/kicad-doc/blob/master/src/getting_started_in_kicad/getting_started_in_kicad.adoc",
+    "license": "CC BY 3.0，KiCad 文档作者，中文改写"
+  },
+  {
+    "id": "comet-elasticity",
+    "title": "机械分析｜线弹性与边界条件",
+    "text": "在线弹性有限元中，小应变由位移梯度获得，应力由材料本构关系给出。设置位移或载荷边界后求解平衡方程；若有大变形或材料屈服，应另外检查线弹性假设。",
+    "source": "https://github.com/bleyerj/comet-fenicsx/blob/main/intro/linear_elasticity/linear_elasticity.md",
+    "license": "CC BY-SA 4.0，Jérémy Bleyer，中文改写"
+  },
+  {
+    "id": "arduino-stepper",
+    "title": "机电驱动｜步进电机与驱动器",
+    "text": "步进电机按步进脉冲运行。匹配驱动器和绕组接线后，核对每转步数、细分和电机电流；高转速和急加速会降低失步余量。",
+    "source": "https://github.com/arduino/docs-content/blob/main/content/learn/04.electronics/04.stepper-motors/stepper-library-examples.md",
+    "license": "CC BY-SA 4.0，Arduino 文档作者，中文改写"
+  },
+  {
+    "id": "arduino-can",
+    "title": "电子通信｜CAN 总线接线",
+    "text": "CAN 利用 CAN_H 与 CAN_L 差分通信。线形主干在两端终接，常用 120 Ω；同网各节点需采用兼容的位率，接线时核对收发器和终接位置。",
+    "source": "https://github.com/arduino/docs-content/blob/main/content/learn/05.communication/10.can/can.md",
+    "license": "CC BY-SA 4.0，Arduino 文档作者，中文改写"
+  },
+  {
+    "id": "drawing-dimension",
+    "title": "机械制图｜工程图尺寸和标注",
+    "text": "在 TechDraw 中选取图纸视图上的几何对象，再插入相应尺寸。核对投影方向和所选边、点是否对应要表达的特征。",
+    "source": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/TechDraw_Dimension.md",
+    "license": "CC0 1.0，FreeCAD 文档作者，中文摘要"
+  },
+  {
+    "id": "drawing-section",
+    "title": "机械制图｜剖视图与内部结构",
+    "text": "从已有零件视图建立剖视图，指定剖切平面位置及观察方向。可用剖视区分内孔、台阶及端视图中重合的轮廓。",
+    "source": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/TechDraw_SectionView.md",
+    "license": "CC0 1.0，FreeCAD 文档作者，中文摘要"
+  },
+  {
+    "id": "sketch-coincident",
+    "title": "机械设计｜草图重合约束",
+    "text": "重合约束使两个选定点占据同一位置，可用于闭合轮廓或约束连接点。尺寸约束仍用于定义独立的长度和位置。",
+    "source": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/Sketcher_ConstrainCoincident.md",
+    "license": "CC0 1.0，FreeCAD 文档作者，中文摘要"
+  },
+  {
+    "id": "elastic-beam",
+    "title": "机械分析｜三维梁弯曲与扭转",
+    "text": "细长构件可用一维梁单元表示。按梁轴和截面方向建立局部坐标，截面在两个方向的弯曲刚度可能不同，核对局部轴再解释弯曲与扭转。",
+    "source": "https://github.com/bleyerj/comet-fenicsx/blob/main/tours/beams/beams_3D/beams_3D.md",
+    "license": "CC BY-SA 4.0，Jérémy Bleyer，中文改写"
+  },
+  {
+    "id": "servo-power",
+    "title": "机电驱动｜舵机供电与控制",
+    "text": "RC 舵机按控制脉冲定位，供电需覆盖运动和堵转电流。使用外部电源时，舵机电源地与控制板共地，按器件数据表核对供电范围和峰值电流。",
+    "source": "https://github.com/arduino/docs-content/blob/main/content/learn/04.electronics/05.servo-motors/servo-motors.md",
+    "license": "CC BY-SA 4.0，Arduino 文档作者，中文改写"
+  },
+  {
+    "id": "servo-signal",
+    "title": "机电控制｜舵机行程与信号",
+    "text": "用舵机库输出位置指令时，先在小行程验证转向和机械限位，再扩大行程。控制脉冲决定位置指令，供电能力影响带负载动作。",
+    "source": "https://github.com/arduino/docs-content/blob/main/content/learn/04.electronics/05.servo-motors/servo-motors.md",
+    "license": "CC BY-SA 4.0，Arduino 文档作者，中文改写"
+  },
+  {
+    "id": "meter-voltage",
+    "title": "硬件调试｜万用表测电压与电流",
+    "text": "测电压时把表笔并在两测点之间。测电流时把表串入回路，先检查插孔、量程和保险丝。",
+    "source": "https://github.com/arduino/docs-content/blob/main/content/learn/04.electronics/01.multimeter-basics/multimeter-basics.md",
+    "license": "CC BY-SA 4.0，Arduino 文档作者，中文改写"
+  },
+  {
+    "id": "meter-continuity",
+    "title": "硬件调试｜万用表测通断和电阻",
+    "text": "测通断或电阻前先断电。通断挡可排查焊点开路和相邻网络短接，在板测得的电阻还可能受并联路径影响。",
+    "source": "https://github.com/arduino/docs-content/blob/main/content/learn/04.electronics/01.multimeter-basics/multimeter-basics.md",
+    "license": "CC BY-SA 4.0，Arduino 文档作者，中文改写"
+  },
+  {
+    "id": "power-input",
+    "title": "硬件供电｜USB、VIN 与稳压引脚",
+    "text": "USB、电源插孔、VIN 和稳压电源脚的允许输入不同。选供电方式时以该板规格为准，尤其核对稳压器的输入范围及从电源脚反向供电的限制。",
+    "source": "https://github.com/arduino/docs-content/blob/main/content/learn/04.electronics/10.power-pins/power-pins.md",
+    "license": "CC BY-SA 4.0，Arduino 文档作者，中文改写"
+  },
+  {
+    "id": "spi-wiring",
+    "title": "硬件通信｜SPI 接线与片选",
+    "text": "SPI 一般使用时钟、两条数据线和片选。多个外设可共用数据和时钟线，各用独立片选。通信异常时检查方向、片选及各设备的时钟模式与速率。",
+    "source": "https://github.com/arduino/docs-content/blob/main/content/learn/05.communication/02.spi/spi.md",
+    "license": "CC BY-SA 4.0，Arduino 文档作者，中文改写"
+  },
+  {
+    "id": "low-power",
+    "title": "硬件供电｜休眠与低功耗",
+    "text": "电池设备可在无需处理时进入休眠，用中断或定时事件唤醒。对比运行与休眠电流，确认板载外设是否仍耗电。",
+    "source": "https://github.com/arduino/docs-content/blob/main/content/learn/04.electronics/07.low-power/low-power.md",
+    "license": "CC BY-SA 4.0，Arduino 文档作者，中文改写"
+  },
+  {
+    "id": "pcb-erc",
+    "title": "硬件原理图｜ERC 与电源标记",
+    "text": "用 ERC 检查未连接引脚、输出冲突等问题。对外部电源供电且缺少电源输出类型引脚的网络，核实电源来源后再放置 PWR_FLAG，以表达该网络确实有供电。",
+    "source": "https://github.com/KiCad/kicad-doc/blob/master/src/eeschema/eeschema_design_verification_with_erc.adoc",
+    "license": "CC BY 3.0，KiCad 文档作者，中文改写"
+  }
+]
